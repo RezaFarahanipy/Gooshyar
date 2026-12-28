@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p app/libs app/src/main/assets/voice
           B=https://github.com/k2-fsa/sherpa-onnx/releases/download
-          curl -fsSL -o app/libs/sherpa-onnx.aar $B/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          curl -fsSL -o app/libs/sherpa-onnx.aar $B/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar
           curl -fsSL $B/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2 | tar -xj
           curl -fsSL $B/tts-models/espeak-ng-data.tar.bz2 | tar -xj -C app/src/main/assets/voice
           find app/src/main/assets/voice/espeak-ng-data -name '*_dict' ! -name fa_dict ! -name en_dict -delete
