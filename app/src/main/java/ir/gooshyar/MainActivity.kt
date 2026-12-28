@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +30,10 @@ class MainActivity : ComponentActivity() {
     private val chat = mutableStateListOf<String>()
     private var live by mutableStateOf("")
     private var listening by mutableStateOf(false)
+    private var mode by mutableStateOf(Mode.IDLE)
+    private var level by mutableFloatStateOf(0f)
+    private var muted by mutableStateOf(false)
+    private val speaker by lazy { Speaker(applicationContext) }
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -33,33 +43,59 @@ class MainActivity : ComponentActivity() {
             permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS))
             return
         }
+        speaker.stop()
         listening = true
-        live = "در حال شنیدن…"
+        live = ""
+        mode = Mode.LISTENING
+        buzz()
         engine.listen(
-            onText = { s -> runOnUiThread { if (s.isNotEmpty()) live = s } },
+            onText = { s -> runOnUiThread { live = s } },
             onDone = { s -> runOnUiThread {
-                listening = false; live = ""
-                if (s.isEmpty()) chat.add("چیزی نشنیدم")
-                else { chat.add("شما: $s"); chat.add(runCommand(this, s)) }
+                listening = false; live = ""; level = 0f; mode = Mode.THINKING
+                if (s.isNotEmpty()) chat.add(0, "شما: $s")
+                reply(if (s.isEmpty()) "چیزی نشنیدم" else runCommand(this, s))
             } },
-            onError = { m -> runOnUiThread { listening = false; live = ""; chat.add(m) } })
+            onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
+            onLevel = { v -> runOnUiThread { level = v } })
+    }
+
+    private fun reply(text: String) {
+        chat.add(0, text)
+        if (muted) { mode = Mode.IDLE; return }
+        speaker.say(text,
+            onStart = { runOnUiThread { if (!listening) mode = Mode.SPEAKING } },
+            onLevel = { v -> runOnUiThread { if (!listening) level = v } },
+            onEnd = { runOnUiThread { if (!listening) { mode = Mode.IDLE; level = 0f } } })
+    }
+
+    private fun buzz() {
+        window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF4F46E5), background = Color(0xFFF8FAFC))) {
+            MaterialTheme(colorScheme = darkColorScheme()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        Column(Modifier.safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("گوشیار", style = MaterialTheme.typography.headlineMedium)
-                            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                                items(chat) { Card(Modifier.padding(4.dp)) { Text(it, Modifier.padding(12.dp)) } }
+                    Column(Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF0B1026), Color(0xFF1E1148), Color(0xFF05060F))))
+                        .safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("گوشیار", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                            TextButton(onClick = { muted = !muted; if (muted) speaker.stop() }) {
+                                Text(if (muted) "🔇 بی‌صدا" else "🔊 صدا")
                             }
-                            Text(live, color = Color.Gray)
-                            Button(onClick = ::toggle, Modifier.padding(16.dp).height(64.dp).fillMaxWidth()) {
-                                Text(if (listening) "توقف" else "🎤 صحبت کنید")
-                            }
+                        }
+                        Orb(mode, level, Modifier.fillMaxWidth().aspectRatio(1f).clickable(
+                            interactionSource = null, indication = null, onClickLabel = "صحبت", onClick = ::toggle))
+                        Text(mode.label, color = mode.b)
+                        AnimatedContent(live, label = "live") {
+                            Text(it, Modifier.padding(8.dp), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                            items(chat) { Text(it, Modifier.fillMaxWidth().padding(6.dp),
+                                color = Color.White.copy(alpha = if (it.startsWith("شما:")) 0.55f else 0.95f)) }
                         }
                     }
                 }
@@ -74,4 +110,5 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() { engine.stop(); super.onStop() }
+    override fun onDestroy() { speaker.stop(); super.onDestroy() }
 }

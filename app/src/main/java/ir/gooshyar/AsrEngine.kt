@@ -33,7 +33,7 @@ class AsrEngine(private val context: Context) {
 
     /** Callbacks come from the recording thread. */
     @SuppressLint("MissingPermission")
-    fun listen(onText: (String) -> Unit, onDone: (String) -> Unit, onError: (String) -> Unit) {
+    fun listen(onText: (String) -> Unit, onDone: (String) -> Unit, onError: (String) -> Unit, onLevel: (Float) -> Unit) {
         if (running) return
         running = true
         thread {
@@ -79,6 +79,7 @@ class AsrEngine(private val context: Context) {
                         val n = r.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING)
                         check(n >= 0) { "خطای میکروفون" }
                         total += n
+                        onLevel(rms(buf, 0, n))
                         handle(Native.push(session, buf, n))
                     }
                     r.stop()

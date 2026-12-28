@@ -44,7 +44,8 @@ fun runCommand(c: Context, raw: String): String {
         "تایمر" in words -> {
             val n = numbersIn(t).firstOrNull() ?: return "چند دقیقه؟"
             val seconds = n * when { "ساعت" in t -> 3600; "ثانیه" in t -> 1; else -> 60 }
-            open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds), "تایمر تنظیم شد")
+            open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر $n ${when (seconds / n) { 3600 -> "ساعته"; 1 -> "ثانیه‌ای"; else -> "دقیقه‌ای" }} گذاشتم")
         }
         "بیدارم" in t || "آلارم" in t || "زنگ ساعت" in t -> {
             val n = numbersIn(t)
@@ -53,7 +54,8 @@ fun runCommand(c: Context, raw: String): String {
             val m = n.getOrElse(1) { 0 }
             if (h > 23 || m > 59) return "ساعت را درست متوجه نشدم"
             open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h)
-                .putExtra(AlarmClock.EXTRA_MINUTES, m), "آلارم ساعت $h:${"%02d".format(m)}")
+                .putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_SKIP_UI, true),
+                if (m == 0) "آلارم ساعت $h را گذاشتم" else "آلارم ساعت $h و $m دقیقه را گذاشتم")
         }
         "زنگ بزن" in t || "تماس بگیر" in t -> call(c, words.filterNot {
             it in setOf("زنگ", "بزن", "تماس", "بگیر", "به", "با", "رو", "لطفا")
