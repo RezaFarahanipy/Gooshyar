@@ -1,0 +1,97 @@
+package ir.gooshyar
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.*
+import org.json.JSONArray
+import java.io.File
+import kotlin.concurrent.thread
+
+object Native {
+    init { System.loadLibrary("gooshyar") }
+    external fun load(asr: String, vad: String): Long
+    external fun start(model: Long): Long
+    external fun push(session: Long, pcm: FloatArray, n: Int): String
+    external fun finish(session: Long): String
+}
+
+class AsrEngine(private val context: Context) {
+    private var model = 0L
+    @Volatile private var running = false
+
+    private fun asset(name: String): String {
+        val out = File(context.filesDir, name)
+        if (!out.exists()) {
+            val tmp = File(context.filesDir, "$name.tmp")
+            context.assets.open(name).use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            tmp.renameTo(out)
+        }
+        return out.path
+    }
+
+    fun stop() { running = false }
+
+    /** Callbacks come from the recording thread. */
+    @SuppressLint("MissingPermission")
+    fun listen(onText: (String) -> Unit, onDone: (String) -> Unit, onError: (String) -> Unit) {
+        if (running) return
+        running = true
+        thread {
+            var recorder: AudioRecord? = null
+            try {
+                if (model == 0L) model = Native.load(asset("fa.tzf"), asset("silero_vad.onnx"))
+                check(model != 0L) { "مدل بارگذاری نشد" }
+                val session = Native.start(model)
+                check(session != 0L) { "شروع تشخیص ممکن نشد" }
+                val done = StringBuilder()
+                var partial = ""
+                var ended = false
+                fun words(a: JSONArray, into: StringBuilder) {
+                    for (i in 0 until a.length()) {
+                        val w = a.getJSONObject(i)
+                        if (into.isNotEmpty() && !w.optBoolean("join")) into.append(' ')
+                        into.append(w.getString("text"))
+                    }
+                }
+                fun handle(json: String) {
+                    val events = JSONArray(json)
+                    for (i in 0 until events.length()) {
+                        val e = events.getJSONObject(i)
+                        when (e.getString("type")) {
+                            "commit" -> { words(e.getJSONArray("words"), done); partial = "" }
+                            "partial" -> partial = StringBuilder().also {
+                                words(e.getJSONArray("open"), it); words(e.getJSONArray("tail"), it)
+                            }.toString()
+                            "eou" -> if (e.getDouble("p") > 0.5) ended = true
+                        }
+                    }
+                    onText("$done $partial".trim())
+                }
+                try {
+                    val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+                    val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(min, 64000))
+                    recorder = r
+                    r.startRecording()
+                    val buf = FloatArray(1600)
+                    var total = 0
+                    while (running && !ended && total < 16000 * 15) {
+                        val n = r.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING)
+                        check(n >= 0) { "خطای میکروفون" }
+                        total += n
+                        handle(Native.push(session, buf, n))
+                    }
+                    r.stop()
+                } finally {
+                    handle(Native.finish(session))
+                }
+                onDone("$done".ifBlank { partial }.trim())
+            } catch (e: Exception) {
+                onError(e.message ?: "خطا")
+            } finally {
+                recorder?.release()
+                running = false
+            }
+        }
+    }
+}
