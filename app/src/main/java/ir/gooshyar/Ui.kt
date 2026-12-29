@@ -141,7 +141,8 @@ private fun <T> Choice(title: String, options: List<Pair<T, String>>, selected: 
 @Composable
 fun SettingsSheet(
     initialName: String, initialCasual: Boolean, theme: ThemeChoice, hasModel: Boolean,
-    onTheme: (ThemeChoice) -> Unit, onPickModel: () -> Unit, onSave: (String, Boolean) -> Unit, onClose: () -> Unit
+    onTheme: (ThemeChoice) -> Unit, onPickModel: () -> Unit, onSave: (String, Boolean) -> Unit, onClose: () -> Unit,
+    floating: Boolean, onFloating: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var casual by remember { mutableStateOf(initialCasual) }
@@ -155,6 +156,9 @@ fun SettingsSheet(
             Choice("ظاهر", ThemeChoice.entries.map { it to it.title }, theme, onTheme)
             OutlinedButton(onClick = onPickModel, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(if (hasModel) "✅ مدل هوش مصنوعی فعال است · تعویض" else "انتخاب مدل هوش مصنوعی")
+            }
+            OutlinedButton(onClick = onFloating, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(if (floating) "خاموش کردن دکمه‌ی شناور" else "روشن کردن دکمه‌ی شناور")
             }
             Button(onClick = { onSave(name.trim(), casual) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("ذخیره")

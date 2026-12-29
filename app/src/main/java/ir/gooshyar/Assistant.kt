@@ -56,6 +56,8 @@ class Assistant(private val c: Context) {
     /** City and day (0 today) when the last sentence asked for the weather. */
     var weather: Pair<String, Int>? = null
     var city = "تهران"
+    /** Said before the weather report (used by the morning briefing). */
+    var intro = ""
     private var fromModel = false
     private var lastReply = ""
 
@@ -85,7 +87,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; fromModel = model; return style(reply(raw)).also { lastReply = it } }
+    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String = try {
         val t = normalize(raw)
@@ -105,6 +107,7 @@ class Assistant(private val c: Context) {
         if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
         if (listOf("آب و هوا", "هواشناسی", "هوا چطور", "هوا چه", "هوای ").any { it in "$t " } &&
             listOf("پیام", "یادداشت").none { it in t }) return askWeather(t)
+        if ((t.startsWith("صبح بخیر") || "خلاصه امروز" in t) && "پیام" !in t) return briefing()
         if (t.startsWith("شهر من")) {
             val n = t.removePrefix("شهر من").removeSuffix(" است").removeSuffix(" هست").trim()
             if (n.isNotEmpty()) {
@@ -150,6 +153,16 @@ class Assistant(private val c: Context) {
             has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
             else -> { unknown = true; "این را هنوز بلد نیستم. بگو چه کارهایی بلدی" }
         }
+    }
+
+    private fun briefing(): String {
+        val file = File(c.filesDir, "notes.json")
+        val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        val last = if (notes.length() == 0) "یادداشتی نداری." else "آخرین یادداشت: ${notes.getString(notes.length() - 1)}."
+        intro = (if (casual) "صبح بخیر $name جان! " else "صبح بخیر جناب $name. ") +
+            format("'امروز' EEEE d MMMM، 'ساعت' H 'و' m 'دقیقه است. '") + last + " "
+        weather = city to 0
+        return ""
     }
 
     private fun askWeather(t: String): String {

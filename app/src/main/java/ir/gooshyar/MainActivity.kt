@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -82,9 +84,10 @@ class MainActivity : ComponentActivity() {
         if (weather != null) {
             val mine = ++request
             live = "دارم هوا را می‌پرسم…"
+            val intro = assistant.intro
             kotlin.concurrent.thread {
                 val report = Weather.report(weather.first, weather.second)
-                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
+                runOnUiThread { if (mine == request) { live = ""; reply(intro + report) } }
             }
         } else if (assistant.unknown && useModel && brain.ready) think(said)
         else reply(answer)
@@ -120,8 +123,24 @@ class MainActivity : ComponentActivity() {
         if (assistant.expecting && resumed) window.decorView.postDelayed({ if (!listening && resumed && assistant.expecting) toggle() }, 300)
     }
 
-    override fun onResume() { super.onResume(); resumed = true }
-    override fun onPause() { resumed = false; super.onPause() }
+    override fun onResume() {
+        super.onResume(); resumed = true; FloatingService.appOpen = true
+        // Also restores the bubble, and starts it after the overlay permission was just granted.
+        if (prefs.getBoolean("floating", false) && Settings.canDrawOverlays(this))
+            startForegroundService(Intent(this, FloatingService::class.java))
+    }
+
+    private fun toggleFloating() {
+        val on = !(prefs.getBoolean("floating", false) && Settings.canDrawOverlays(this))
+        prefs.edit().putBoolean("floating", on).apply()
+        val service = Intent(this, FloatingService::class.java)
+        when {
+            !on -> stopService(service)
+            Settings.canDrawOverlays(this) -> startForegroundService(service)
+            else -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+    }
+    override fun onPause() { resumed = false; FloatingService.appOpen = false; super.onPause() }
 
     private fun buzz() {
         window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -160,7 +179,9 @@ class MainActivity : ComponentActivity() {
                         settings = false
                         if (!listening) reply(assistant.greeting())
                     },
-                    onClose = { settings = false })
+                    onClose = { settings = false },
+                    floating = prefs.getBoolean("floating", false),
+                    onFloating = { settings = false; toggleFloating() })
             }
         }
         if (savedInstanceState == null) {
@@ -170,7 +191,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_ASSIST && !listening) toggle()
+        // wait until we are in front, or the microphone gives silence
+        if (intent.action == Intent.ACTION_ASSIST) window.decorView.postDelayed({ if (!listening) toggle() }, 350)
     }
 
     override fun onStop() { engine.stop(); super.onStop() }
