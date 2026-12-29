@@ -44,7 +44,12 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
-          KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle assembleDebug
+          if ! KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle assembleDebug > build.log 2>&1; then
+            cat build.log
+            MSG=$(grep -E '^e: |error:|What went wrong|^> ' -A3 build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=build::$MSG"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: gooshyar, path: app/build/outputs/apk/debug/*.apk }
       - name: release
