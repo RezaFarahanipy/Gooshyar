@@ -70,21 +70,39 @@ class MainActivity : ComponentActivity() {
                 if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
                 else {
                     chat.add(0, "شما: $s")
-                    val answer = assistant.handle(s)
-                    if (assistant.unknown && brain.ready) think(s) else reply(answer)
+                    dispatch(assistant.handle(s), s, true)
                 }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
             onLevel = { v -> runOnUiThread { level = v } })
     }
 
+    private fun dispatch(answer: String, said: String, useModel: Boolean) {
+        val weather = assistant.weather
+        if (weather != null) {
+            val mine = ++request
+            live = "دارم هوا را می‌پرسم…"
+            kotlin.concurrent.thread {
+                val report = Weather.report(weather.first, weather.second)
+                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
+            }
+        } else if (assistant.unknown && useModel && brain.ready) think(said)
+        else reply(answer)
+    }
+
     private fun think(question: String) {
         val mine = ++request
         live = "دارم فکر می‌کنم…"
         brain.ask(question, assistant.name, assistant.casual,
-            onPartial = { s -> runOnUiThread { if (mine == request) live = s } },
+            onPartial = { s -> runOnUiThread { if (mine == request && !"CMD:".startsWith(s.trim().take(4))) live = s } },
             onDone = { text, stats -> runOnUiThread {
-                if (mine == request) { live = ""; chat.add(0, "⏱ $stats"); reply(text) }
+                if (mine == request) {
+                    live = ""; chat.add(0, "⏱ $stats")
+                    if (text.startsWith("CMD:")) {
+                        val command = text.removePrefix("CMD:").trim().lineSequence().first()
+                        dispatch(assistant.handle(command, model = true), command, false)
+                    } else reply(text)
+                }
             } })
     }
 
@@ -115,6 +133,7 @@ class MainActivity : ComponentActivity() {
         speaker.persona = persona
         assistant.name = prefs.getString("name", "رضا") ?: "رضا"
         assistant.casual = prefs.getBoolean("casual", true)
+        assistant.city = prefs.getString("city", "تهران") ?: "تهران"
         theme = ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.SYSTEM
         setContent {
             val dark = when (theme) { ThemeChoice.SYSTEM -> isSystemInDarkTheme(); ThemeChoice.DARK -> true; else -> false }

@@ -53,6 +53,10 @@ class Assistant(private val c: Context) {
     var casual = true
     /** True when the last sentence matched no rule, so the local model may answer it. */
     var unknown = false
+    /** City and day (0 today) when the last sentence asked for the weather. */
+    var weather: Pair<String, Int>? = null
+    var city = "تهران"
+    private var fromModel = false
     private var lastReply = ""
 
     fun greeting(): String {
@@ -81,7 +85,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String): String { unknown = false; return style(reply(raw)).also { lastReply = it } }
+    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String = try {
         val t = normalize(raw)
@@ -99,12 +103,23 @@ class Assistant(private val c: Context) {
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
         if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
+        if (listOf("آب و هوا", "هواشناسی", "هوا چطور", "هوا چه", "هوای ").any { it in "$t " } &&
+            listOf("پیام", "یادداشت").none { it in t }) return askWeather(t)
+        if (t.startsWith("شهر من")) {
+            val n = t.removePrefix("شهر من").removeSuffix(" است").removeSuffix(" هست").trim()
+            if (n.isNotEmpty()) {
+                city = n; c.getSharedPreferences("gooshyar", 0).edit().putString("city", n).apply()
+                return "شهرت را $n گذاشتم"
+            }
+        }
         extra(t)?.let { return it }
         return when {
             has("یادداشت", "نت بردار", "بنویس که") -> note(t)
             has("پیام", "پیامک", "اس ام اس") -> if (has("بخون", "بخوان", "دارم", "جدید", "آخرین")) readSms() else sms(t)
             has("زنگ بزن", "تماس بگیر") || (Regex("(^شماره .+| رو| را) بگیر$").containsMatchIn(t) &&
                 !has("عکس", "فیلم", "اسکرین")) -> call(t)
+            has("ببند", "برو صفحه اصلی", "خارج شو") -> open(Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "برگشتم به صفحه‌ی اصلی")
             "تایمر" in w -> timer(t)
             has("بیدارم", "آلارم", "زنگ ساعت") -> alarm(t)
             has("چراغ") -> torch(!has("خاموش"))
@@ -124,7 +139,7 @@ class Assistant(private val c: Context) {
             has("دوربین", "عکس بگیر") -> open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "دوربین باز شد")
             has("جستجو", "سرچ") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" +
                 Uri.encode(w.filterNot { it in setOf("جستجو", "سرچ", "کن") }.joinToString(" ")))), "در حال جستجو")
-            has("باز کن", "اجرا کن") -> app(w.filterNot { it in setOf("باز", "اجرا", "کن", "رو", "را", "برنامه", "لطفا") }.joinToString(" "))
+            has("باز کن", "اجرا کن") -> app(w.filterNot { it in setOf("باز", "اجرا", "کن", "رو", "را", "برنامه", "لطفا", "برام", "واسم", "برای", "من", "میشه") }.joinToString(" "))
             has("اسم من") -> { val n = t.substringAfter("اسم من").removeSuffix(" است").removeSuffix(" هست").trim()
                 if (n.isEmpty()) "اسم تو $name است" else { name = n; c.getSharedPreferences("gooshyar", 0).edit().putString("name", n).apply(); "از این به بعد $n صدایت می‌کنم" } }
             has("سلام") -> greeting()
@@ -135,6 +150,14 @@ class Assistant(private val c: Context) {
             has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
             else -> { unknown = true; "این را هنوز بلد نیستم. بگو چه کارهایی بلدی" }
         }
+    }
+
+    private fun askWeather(t: String): String {
+        val skip = setOf("آب", "و", "هوا", "هوای", "هواشناسی", "چطوره", "چطور", "است", "چیه", "چه", "جوریه", "امروز",
+            "فردا", "پس", "رو", "را", "بگو", "الان", "در", "تو", "توی", "خبر", "از", "شهر", "وضعیت", "میشه", "برام")
+        val name = t.split(' ').filterNot { it in skip }.joinToString(" ").ifBlank { city }
+        weather = name to when { "پس فردا" in t -> 2; "فردا" in t -> 1; else -> 0 }
+        return ""
     }
 
     private fun format(pattern: String) = SimpleDateFormat(pattern, ULocale("fa_IR@calendar=persian;numbers=latn")).format(Date())
@@ -205,9 +228,14 @@ class Assistant(private val c: Context) {
 
     private fun call(t: String): String {
         val name = t.split(' ').filterNot { it in setOf("زنگ", "بزن", "تماس", "بگیر", "شماره", "را", "به", "با", "رو", "لطفا", "یه") }.joinToString(" ")
-        return person(name) {
-            c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", it.number, null)))
-            "در حال تماس با ${it.name}"
+        val confirm = fromModel
+        return person(name) { who ->
+            fun dial(): String {
+                c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", who.number, null)))
+                return "در حال تماس با ${who.name}"
+            }
+            // A call the model guessed at needs a yes first.
+            if (confirm) ask("با ${who.name} تماس بگیرم؟") { if (yes(it)) dial() else "تماس نگرفتم" } else dial()
         }
     }
 
@@ -252,7 +280,7 @@ class Assistant(private val c: Context) {
             normalize(it.loadLabel(pm).toString()).contains(name) || it.activityInfo.packageName.contains(key, true) ||
                 it.loadLabel(pm).toString().contains(key, true) ||
                 (key == "telegram" && it.activityInfo.packageName.contains("challegram"))
-        } ?: return "برنامه‌ی $name را پیدا نکردم"
+        } ?: run { unknown = true; return "برنامه‌ی $name را پیدا نکردم" }
         val i = pm.getLaunchIntentForPackage(found.activityInfo.packageName) ?: return "نتوانستم بازش کنم"
         return open(i, "$name را باز کردم")
     }
