@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 
 /** Forecast from open-meteo.com (no key needed). Call from a background thread. */
 object Weather {
-    private val cities = mapOf(
+    val cities = mapOf(
         "تهران" to (35.69 to 51.39), "مشهد" to (36.30 to 59.61), "اصفهان" to (32.65 to 51.67),
         "شیراز" to (29.59 to 52.58), "تبریز" to (38.08 to 46.29), "کرج" to (35.84 to 50.94),
         "قم" to (34.64 to 50.88), "اهواز" to (31.32 to 48.67), "کرمانشاه" to (34.31 to 47.07),

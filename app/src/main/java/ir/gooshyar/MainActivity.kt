@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
         if (listening) { engine.stop(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
-                Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS))
+                Manifest.permission.CALL_PHONE, *(if (android.os.Build.VERSION.SDK_INT >= 31)
+                    arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()), Manifest.permission.SEND_SMS))
             return
         }
         speaker.stop()

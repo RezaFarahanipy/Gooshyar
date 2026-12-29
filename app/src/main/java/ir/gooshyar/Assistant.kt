@@ -105,9 +105,8 @@ class Assistant(private val c: Context) {
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
         if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
-        if (listOf("آب و هوا", "هواشناسی", "هوا چطور", "هوا چه", "هوای ").any { it in "$t " } &&
+        if (t.split(' ').any { it in setOf("هوا", "هوای", "هواشناسی", "هواش", "دما", "دمای", "بارون", "باران", "بارندگی") } &&
             listOf("پیام", "یادداشت").none { it in t }) return askWeather(t)
-        if ((t.startsWith("صبح بخیر") || "خلاصه امروز" in t) && "پیام" !in t) return briefing()
         if (t.startsWith("شهر من")) {
             val n = t.removePrefix("شهر من").removeSuffix(" است").removeSuffix(" هست").trim()
             if (n.isNotEmpty()) {
@@ -137,8 +136,10 @@ class Assistant(private val c: Context) {
             has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار") -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "پخش می‌کنم")
             has("مسیر", "ببرم به", "آدرس") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" +
                 Uri.encode(w.filterNot { it in setOf("مسیر", "یابی", "مسیریابی", "آدرس", "رو", "به", "تا", "کن", "بده", "نشون", "منو", "ببرم") }.joinToString(" ")))), "نقشه را باز کردم")
-            has("وای فای", "وایفای", "اینترنت") -> open(Intent(Settings.ACTION_WIFI_SETTINGS), "تنظیمات وای‌فای را باز کردم")
-            has("بلوتوث") -> open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "تنظیمات بلوتوث را باز کردم")
+            has("وای فای", "وایفای", "اینترنت") -> open(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                else Settings.ACTION_WIFI_SETTINGS), "اندروید اجازه‌ی تغییر مستقیم نمی‌دهد. کلیدش را بزن")
+            has("بلوتوث") -> bluetooth(!has("خاموش"))
+            has("اسکرین", "از صفحه", "عکس صفحه") -> "عکس گرفتن از صفحه فعلا از من بر نمی‌آید. دکمه‌ی خاموش و کم کردن صدا را با هم بزن"
             has("دوربین", "عکس بگیر") -> open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "دوربین باز شد")
             has("جستجو", "سرچ") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" +
                 Uri.encode(w.filterNot { it in setOf("جستجو", "سرچ", "کن") }.joinToString(" ")))), "در حال جستجو")
@@ -166,11 +167,21 @@ class Assistant(private val c: Context) {
     }
 
     private fun askWeather(t: String): String {
-        val skip = setOf("آب", "و", "هوا", "هوای", "هواشناسی", "چطوره", "چطور", "است", "چیه", "چه", "جوریه", "امروز",
-            "فردا", "پس", "رو", "را", "بگو", "الان", "در", "تو", "توی", "خبر", "از", "شهر", "وضعیت", "میشه", "برام")
-        val name = t.split(' ').filterNot { it in skip }.joinToString(" ").ifBlank { city }
+        val notCity = setOf("امروز", "فردا", "پس", "الان", "چطوره", "چطور", "چند", "چقدره", "چیه", "ما", "اینجا", "خوبه", "هست")
+        val named = Regex("(هوای|دمای|در|تو|توی|شهر) (\\S+)").findAll(t).map { it.groupValues[2] }
+            .firstOrNull { it !in notCity && it !in setOf("هوا", "هوای", "شهر") }
+        val name = Weather.cities.keys.firstOrNull { " $it " in " $t " } ?: named ?: city
         weather = name to when { "پس فردا" in t -> 2; "فردا" in t -> 1; else -> 0 }
         return ""
+    }
+
+    private fun bluetooth(on: Boolean): String {
+        val adapter = c.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
+            ?: return "این گوشی بلوتوث ندارد"
+        if (adapter.isEnabled == on) return if (on) "بلوتوث روشن است" else "بلوتوث خاموش است"
+        // Android only lets an app ask to switch it on; switching off is left to the user.
+        return if (on) open(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "برای روشن شدن، اجازه را تایید کن")
+        else open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "خاموش کردن را اندروید به من اجازه نمی‌دهد. کلیدش را بزن")
     }
 
     private fun format(pattern: String) = SimpleDateFormat(pattern, ULocale("fa_IR@calendar=persian;numbers=latn")).format(Date())
