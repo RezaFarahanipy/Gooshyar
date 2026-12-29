@@ -39,6 +39,11 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
     private var persona by mutableStateOf(Persona.AMIR)
     private var resumed = false
+    private val brain by lazy { Brain(applicationContext) }
+    private var request = 0
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) brain.import(uri) { s -> runOnUiThread { live = s } }
+    }
     private var settings by mutableStateOf(false)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -51,6 +56,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         speaker.stop()
+        request++
         listening = true
         live = ""
         mode = Mode.LISTENING
@@ -60,10 +66,24 @@ class MainActivity : ComponentActivity() {
             onDone = { s -> runOnUiThread {
                 listening = false; live = ""; level = 0f; mode = Mode.THINKING
                 if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
-                else { chat.add(0, "شما: $s"); reply(assistant.handle(s)) }
+                else {
+                    chat.add(0, "شما: $s")
+                    val answer = assistant.handle(s)
+                    if (assistant.unknown && brain.ready) think(s) else reply(answer)
+                }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
             onLevel = { v -> runOnUiThread { level = v } })
+    }
+
+    private fun think(question: String) {
+        val mine = ++request
+        live = "دارم فکر می‌کنم…"
+        brain.ask(question, assistant.name, assistant.casual,
+            onPartial = { s -> runOnUiThread { if (mine == request) live = s } },
+            onDone = { text, stats -> runOnUiThread {
+                if (mine == request) { live = ""; chat.add(0, stats); reply(text) }
+            } })
     }
 
     private fun reply(text: String) {
@@ -117,6 +137,9 @@ class MainActivity : ComponentActivity() {
                                         FilterChip(casual, { casual = true }, { Text("خودمونی") })
                                         FilterChip(!casual, { casual = false }, { Text("اداری") })
                                     }
+                                    TextButton(onClick = { settings = false; picker.launch(arrayOf("*/*")) }) {
+                                        Text(if (brain.ready) "تعویض مدل هوش مصنوعی" else "انتخاب مدل هوش مصنوعی")
+                                    }
                                 } },
                                 confirmButton = { TextButton(onClick = {
                                     assistant.name = name.trim(); assistant.casual = casual
@@ -159,5 +182,5 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() { engine.stop(); super.onStop() }
-    override fun onDestroy() { speaker.stop(); super.onDestroy() }
+    override fun onDestroy() { brain.close(); speaker.stop(); super.onDestroy() }
 }

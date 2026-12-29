@@ -51,6 +51,8 @@ class Assistant(private val c: Context) {
     internal fun audio() = c.getSystemService(AudioManager::class.java)
     var name = "رضا"
     var casual = true
+    /** True when the last sentence matched no rule, so the local model may answer it. */
+    var unknown = false
     private var lastReply = ""
 
     fun greeting(): String {
@@ -79,7 +81,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String): String = style(reply(raw)).also { lastReply = it }
+    fun handle(raw: String): String { unknown = false; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String = try {
         val t = normalize(raw)
@@ -87,7 +89,7 @@ class Assistant(private val c: Context) {
         pending = null
         when {
             next == null -> command(t)
-            t.split(' ').any { it in setOf("لغو", "بیخیال", "ولش", "منصرف") } -> "باشه، لغو شد"
+            t.split(' ').any { it in setOf("لغو", "بیخیال", "ولش", "منصرف", "صبر") } -> "باشه، لغو شد"
             else -> next(t)
         }
     } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
@@ -130,7 +132,7 @@ class Assistant(private val c: Context) {
             has("اسمت چیه", "تو کی هستی") -> "من گوشیارم، دستیار صوتی تو"
             has("ممنون", "مرسی") -> "خواهش می‌کنم"
             has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
-            else -> "این را هنوز بلد نیستم. بگو چه کارهایی بلدی"
+            else -> { unknown = true; "این را هنوز بلد نیستم. بگو چه کارهایی بلدی" }
         }
     }
 
@@ -172,9 +174,11 @@ class Assistant(private val c: Context) {
         return if (body.isEmpty()) ask("چی یادداشت کنم؟") { save(it) } else save(body)
     }
 
-    private fun yes(t: String) = t.split(' ').let { w ->
-        w.none { it in setOf("نه", "نخیر", "نفرست", "نکن") } &&
-        w.any { it in setOf("بله", "آره", "اره", "بفرست", "حتما", "باشه", "بزن", "بگیر", "کن") }
+    private fun yes(t: String): Boolean {
+        val agree = setOf("بله", "آره", "اره", "بفرست", "بفرستش", "حتما", "باشه", "اوکی", "تایید")
+        val filler = setOf("کن", "پاک", "لطفا", "دیگه", "جان", "آقا")
+        val w = t.split(' ')
+        return w.any { it in agree } && w.all { it in agree || it in filler }
     }
 
     private fun contacts(): List<Contact> {
