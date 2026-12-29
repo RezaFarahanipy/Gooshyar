@@ -81,18 +81,18 @@ fun Orb(mode: Mode, level: Float, dark: Boolean, modifier: Modifier) {
     }
     Canvas(modifier) {
         val c = center
-        val r = size.minDimension * 0.29f * (1f + 0.025f * sin(time * 1.5f) + 0.1f * loud)
+        val r = size.minDimension * 0.345f * (1f + 0.025f * sin(time * 1.5f) + 0.1f * loud)
         fun polar(angle: Float, d: Float) = Offset(c.x + d * cos(angle), c.y + d * sin(angle))
         fun glow(p: Offset, radius: Float, color: Color) =
             drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), p, radius), radius, p)
-        glow(c, r * 1.75f, a.copy(alpha = (if (dark) 0.6f else 0.3f) + 0.3f * loud))
+        glow(c, r * 1.5f, a.copy(alpha = (if (dark) 0.6f else 0.3f) + 0.3f * loud))
         // light colours vanish on a light background
         val ink0 = if (dark) b else a
         val spark = if (dark) Color.White else a
         val add = if (dark) BlendMode.Plus else BlendMode.SrcOver
         // magic circle with runes
         for (k in 0..1) rotate(time * (if (k == 0) 9f else -14f), c) {
-            val d = r * (1.3f + k * 0.2f)
+            val d = r * (1.17f + k * 0.15f)
             drawCircle(ink0.copy(alpha = 0.25f + 0.35f * power), d, c, style = Stroke(2f))
             val n = 24 + k * 12
             for (i in 0 until n) rotate(360f / n * i, c) {
@@ -151,9 +151,5 @@ fun Orb(mode: Mode, level: Float, dark: Boolean, modifier: Modifier) {
             drawLine(spark.copy(alpha = alpha), p - Offset(len, 0f), p + Offset(len, 0f), 1.5f)
             drawLine(spark.copy(alpha = alpha), p - Offset(0f, len), p + Offset(0f, len), 1.5f)
         }
-        // golden stand
-        val gold = Brush.horizontalGradient(listOf(Color(0xFF5C3B0A), Color(0xFFFCD34D), Color(0xFF5C3B0A)), c.x - r, c.x + r)
-        drawArc(gold, 25f, 130f, false, c - Offset(r * 1.03f, r * 1.03f), Size(r * 2.06f, r * 2.06f), style = Stroke(r * 0.09f, cap = StrokeCap.Round))
-        drawOval(gold, c + Offset(-r * 0.62f, r * 1.04f), Size(r * 1.24f, r * 0.2f))
     }
 }

@@ -63,8 +63,17 @@ private fun Bubble(entry: String) {
             shape = RoundedCornerShape(topStart = if (mine) 6.dp else 20.dp, topEnd = if (mine) 20.dp else 6.dp,
                 bottomStart = 20.dp, bottomEnd = 20.dp),
             shadowElevation = 2.dp, modifier = Modifier.widthIn(max = 300.dp)
-        ) { Text(entry.removePrefix("شما: "), Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
+        ) { Text(entry.removePrefix("شما: "), Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+/** Only the last question and its answer; [chat] is newest first. */
+private fun latest(chat: List<String>, live: String): List<String> {
+    if (live.isNotEmpty()) return emptyList()
+    val lines = chat.filterNot { it.startsWith("⏱") }
+    val question = lines.indexOfFirst { it.startsWith("شما: ") }
+    return lines.take(if (question in 0..1) question + 1 else 1)
 }
 
 @Composable
@@ -98,7 +107,7 @@ fun GooshyarScreen(
             }
         }
         // The orb gets smaller once there is a conversation to read.
-        val share by animateFloatAsState(if (chat.size > 1 || live.isNotEmpty()) 0.38f else 0.6f, label = "orb")
+        val share by animateFloatAsState(if (chat.size > 1 || live.isNotEmpty()) 0.68f else 0.8f, label = "orb")
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val orbHeight = maxHeight * share
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -112,7 +121,7 @@ fun GooshyarScreen(
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
                     contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (live.isNotEmpty()) item(key = "live") { Bubble(live) }
-                    items(chat) { Bubble(it) }
+                    items(latest(chat, live)) { Bubble(it) }
                 }
             }
         }
