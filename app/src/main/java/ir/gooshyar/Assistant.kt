@@ -11,7 +11,6 @@ import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.provider.ContactsContract.PhoneLookup
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.SmsManager
@@ -99,7 +98,7 @@ class Assistant(private val c: Context) {
             has("باز کن", "اجرا کن") -> app(w.filterNot { it in setOf("باز", "اجرا", "کن", "رو", "را", "برنامه", "لطفا") }.joinToString(" "))
             has("سلام") -> "سلام! چه کاری برایت انجام بدهم؟"
             has("ممنون", "مرسی") -> "خواهش می‌کنم"
-            has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم و بخوانم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
+            has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
             else -> "این را هنوز بلد نیستم. بگو چه کارهایی بلدی"
         }
     }
@@ -195,19 +194,9 @@ class Assistant(private val c: Context) {
         }
     }
 
-    private fun readSms(): String {
-        val out = mutableListOf<String>()
-        c.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body"), null, null, "date DESC")?.use {
-            while (out.size < 3 && it.moveToNext()) {
-                val from = it.getString(0) ?: "ناشناس"
-                val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(from))
-                val name = c.contentResolver.query(uri, arrayOf(PhoneLookup.DISPLAY_NAME), null, null, null)
-                    ?.use { p -> if (p.moveToFirst()) p.getString(0) else null }
-                out.add("از ${name ?: from}: ${it.getString(1).orEmpty().take(200)}")
-            }
-        }
-        return if (out.isEmpty()) "پیامی نداری" else out.joinToString("\n")
-    }
+    // READ_SMS makes Play Protect block sideloaded installs, so the messaging app shows the inbox.
+    private fun readSms(): String = open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING),
+        "پیام‌ها را باز کردم")
 
     private fun app(name: String): String {
         val known = mapOf("تلگرام" to "telegram", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
