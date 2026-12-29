@@ -30,14 +30,12 @@ jobs:
           curl -fsSL -o app/libs/sherpa-onnx.aar $B/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar
           curl -fsSL $B/tts-models/espeak-ng-data.tar.bz2 | tar -xj -C app/src/main/assets/voice
           find app/src/main/assets/voice/espeak-ng-data -name '*_dict' ! -name fa_dict ! -name en_dict -delete
-          for v in amir ganji; do
-            curl -fsSL $B/tts-models/vits-piper-fa_IR-$v-medium.tar.bz2 | tar -xj
-            cp vits-piper-fa_IR-$v-medium/*.onnx app/src/main/assets/voice/$v.onnx
-            cp vits-piper-fa_IR-$v-medium/tokens.txt app/src/main/assets/voice/$v.txt
+          for v in musa khadijah; do
+            curl -fsSL $B/tts-models/matcha-tts-fa_en-$v.tar.bz2 | tar -xj
+            cp matcha-tts-fa_en-$v/model.onnx app/src/main/assets/voice/$v.onnx
+            cp matcha-tts-fa_en-$v/tokens.txt app/src/main/assets/voice/$v.txt
           done
-          curl -fsSL $B/tts-models/vits-mimic3-fa-haaniye_low.tar.bz2 | tar -xj
-          cp vits-mimic3-fa-haaniye_low/*.onnx app/src/main/assets/voice/haaniye.onnx
-          cp vits-mimic3-fa-haaniye_low/tokens.txt app/src/main/assets/voice/haaniye.txt
+          curl -fsSL -o app/src/main/assets/voice/vocos.onnx $B/vocoder-models/vocos-22khz-univ.onnx
       - name: build
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     private val speaker by lazy { Speaker(applicationContext) }
     private val assistant by lazy { Assistant(this) }
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
-    private var persona by mutableStateOf(Persona.AMIR)
+    private var persona by mutableStateOf(Persona.MUSA)
     private var resumed = false
     private val brain by lazy { Brain(applicationContext) }
     private var request = 0
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.AMIR
+        persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.MUSA
         speaker.persona = persona
         assistant.name = prefs.getString("name", "رضا") ?: "رضا"
         assistant.casual = prefs.getBoolean("casual", true)

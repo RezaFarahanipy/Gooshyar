@@ -14,20 +14,31 @@ fun rms(a: FloatArray, from: Int, n: Int): Float {
 }
 
 enum class Persona(val title: String, val voice: String, val pitch: Float, val speed: Float) {
-    AMIR("امیر", "amir", 1.0f, 1.0f),
-    GANJI("گنجی", "ganji", 1.0f, 1.0f),
-    HANIEH("هانیه", "haaniye", 1.0f, 1.0f),
-    WIZARD("جادوگر پیر", "ganji", 0.78f, 0.88f),
-    FAIRY("پری کوچولو", "haaniye", 1.3f, 1.05f),
-    GIANT("غول چراغ", "amir", 0.65f, 0.92f)
+    MUSA("موسی", "musa", 1.0f, 1.0f),
+    KHADIJAH("خدیجه", "khadijah", 1.0f, 1.0f),
+    WIZARD("جادوگر پیر", "musa", 0.78f, 0.88f),
+    FAIRY("پری کوچولو", "khadijah", 1.3f, 1.05f),
+    GIANT("غول چراغ", "musa", 0.65f, 0.92f)
 }
 
-/** Offline Persian speech (Piper voices). */
+// Ezafe (the short "e" linking two words) is not written in Persian, so the voice skips it.
+// These are the phrases of the app's own replies; the text on screen stays unchanged.
+private val ezafe = listOf("آلارم ساعت" to "آلارمِ ساعتِ", "ساعت " to "ساعتِ ", "هوای " to "هوایِ ",
+    "لیست خرید" to "لیستِ خرید", "چراغ قوه" to "چراغِ قوه", "صفحه‌ی اصلی" to "صفحه‌یِ اصلی",
+    "احتمال بارش" to "احتمالِ بارش", "تنظیمات " to "تنظیماتِ ", "حالت پرواز" to "حالتِ پرواز",
+    "فرم مخاطب جدید" to "فرمِ مخاطبِ جدید", "متن پیام" to "متنِ پیام", "دوربین فیلم" to "دوربینِ فیلم",
+    "شماره‌ی " to "شماره‌یِ ", "برنامه‌ی " to "برنامه‌یِ ", "دستیار صوتی تو" to "دستیارِ صوتیِ تو",
+    "دستیار صوتی" to "دستیارِ صوتی", "اسم تو" to "اسمِ تو", "روی ویبره" to "رویِ ویبره",
+    "جناب " to "جنابِ ", "مجوز این" to "مجوزِ این", "هوش مصنوعی" to "هوشِ مصنوعی")
+
+fun spoken(text: String) = ezafe.fold(text) { acc, (plain, marked) -> acc.replace(plain, marked) }
+
+/** Offline Persian speech (Matcha voices). */
 class Speaker(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private var tts: OfflineTts? = null
     private var loaded = ""
-    @Volatile var persona = Persona.AMIR
+    @Volatile var persona = Persona.MUSA
     @Volatile private var turn = 0
 
     private fun copy(path: String) {
@@ -40,13 +51,14 @@ class Speaker(private val context: Context) {
     private fun load(voice: String): OfflineTts {
         tts?.let { if (loaded == voice) return it else it.release() }
         tts = null
-        val ready = File(context.filesDir, "voice3.ready")
-        if (!ready.exists()) { copy("voice"); ready.createNewFile() }
+        val ready = File(context.filesDir, "voice4.ready")
+        if (!ready.exists()) { File(context.filesDir, "voice").deleteRecursively(); copy("voice"); ready.createNewFile() }
         val dir = File(context.filesDir, "voice").path
-        val vits = OfflineTtsVitsModelConfig().apply {
-            model = "$dir/$voice.onnx"; tokens = "$dir/$voice.txt"; dataDir = "$dir/espeak-ng-data"
+        val matcha = OfflineTtsMatchaModelConfig().apply {
+            acousticModel = "$dir/$voice.onnx"; vocoder = "$dir/vocos.onnx"
+            tokens = "$dir/$voice.txt"; dataDir = "$dir/espeak-ng-data"
         }
-        val config = OfflineTtsConfig().apply { model = OfflineTtsModelConfig().apply { this.vits = vits; numThreads = 2 } }
+        val config = OfflineTtsConfig().apply { model = OfflineTtsModelConfig().apply { this.matcha = matcha; numThreads = 4 } }
         return OfflineTts(null, config).also { tts = it; loaded = voice }
     }
 
@@ -58,7 +70,7 @@ class Speaker(private val context: Context) {
             var track: AudioTrack? = null
             try {
                 val who = persona
-                val audio = load(who.voice).generate(text, 0, who.speed)
+                val audio = load(who.voice).generate(spoken(text), 0, who.speed)
                 if (mine == turn) {
                     val rate = audio.sampleRate
                     val t = AudioTrack.Builder()
