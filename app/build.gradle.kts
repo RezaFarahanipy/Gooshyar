@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "ir.gooshyar"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "ir.gooshyar"
         minSdk = 26
