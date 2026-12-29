@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
     private var persona by mutableStateOf(Persona.AMIR)
     private var resumed = false
+    private var settings by mutableStateOf(false)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -90,6 +91,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.AMIR
         speaker.persona = persona
+        assistant.name = prefs.getString("name", "رضا") ?: "رضا"
+        assistant.casual = prefs.getBoolean("casual", true)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -99,9 +102,28 @@ class MainActivity : ComponentActivity() {
                         .safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("گوشیار", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                            TextButton(onClick = { settings = true }) { Text("⚙️") }
                             TextButton(onClick = { muted = !muted; if (muted) speaker.stop() }) {
                                 Text(if (muted) "🔇 بی‌صدا" else "🔊 صدا")
                             }
+                        }
+                        if (settings) {
+                            var name by remember { mutableStateOf(assistant.name) }
+                            var casual by remember { mutableStateOf(assistant.casual) }
+                            AlertDialog(onDismissRequest = { settings = false }, title = { Text("تنظیمات") },
+                                text = { Column {
+                                    OutlinedTextField(name, { name = it }, label = { Text("اسم کوچک شما") }, singleLine = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(casual, { casual = true }, { Text("خودمونی") })
+                                        FilterChip(!casual, { casual = false }, { Text("اداری") })
+                                    }
+                                } },
+                                confirmButton = { TextButton(onClick = {
+                                    assistant.name = name.trim(); assistant.casual = casual
+                                    prefs.edit().putString("name", name.trim()).putBoolean("casual", casual).apply()
+                                    settings = false
+                                    if (!listening) reply(assistant.greeting())
+                                }) { Text("ذخیره") } })
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(Persona.entries) { p ->
@@ -126,7 +148,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (savedInstanceState == null && intent.action == Intent.ACTION_ASSIST) toggle()
+        if (savedInstanceState == null) {
+            if (intent.action == Intent.ACTION_ASSIST) toggle() else reply(assistant.greeting())
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

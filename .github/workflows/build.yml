@@ -35,6 +35,9 @@ jobs:
             cp vits-piper-fa_IR-$v-medium/*.onnx app/src/main/assets/voice/$v.onnx
             cp vits-piper-fa_IR-$v-medium/tokens.txt app/src/main/assets/voice/$v.txt
           done
+          curl -fsSL $B/tts-models/vits-mimic3-fa-haaniye_low.tar.bz2 | tar -xj
+          cp vits-mimic3-fa-haaniye_low/*.onnx app/src/main/assets/voice/haaniye.onnx
+          cp vits-mimic3-fa-haaniye_low/tokens.txt app/src/main/assets/voice/haaniye.txt
       - name: build
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

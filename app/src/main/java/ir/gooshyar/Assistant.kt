@@ -47,17 +47,41 @@ fun numbersIn(text: String): List<Int> {
 private data class Contact(val name: String, val number: String)
 
 class Assistant(private val c: Context) {
+    internal val context get() = c
+    internal fun audio() = c.getSystemService(AudioManager::class.java)
+    var name = "رضا"
+    var casual = true
+    private var lastReply = ""
+
+    fun greeting(): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val time = when (hour) { in 5..11 -> "صبح بخیر"; in 12..16 -> "ظهر بخیر"; in 17..20 -> "عصر بخیر"; else -> "شب بخیر" }
+        return if (casual) "سلام $name جان، $time! خوبی؟ چه خبر؟" else "سلام جناب $name، $time. در خدمتم."
+    }
+
+    /** Turns the formal replies into everyday speech. Only whole verb phrases, so quoted text stays as it is. */
+    private fun style(s: String): String {
+        if (!casual) return s
+        return listOf("را گذاشتم" to "رو گذاشتم", "را باز کردم" to "رو باز کردم", "را فرستادم" to "رو فرستادم",
+            "روشن شد" to "روشن شد رفت", "درصد است" to "درصده", "دقیقه است" to "دقیقه‌ست", "میلادی است" to "میلادیه",
+            "قمری است" to "قمریه", "مانده است" to "مونده", "خالی است" to "خالیه", "می‌شود" to "می‌شه",
+            "نمی‌شود" to "نمی‌شه", "متوجه نشدم" to "نفهمیدم", "داده نشده است" to "ندادی", "چه کسی" to "کی",
+            "چیست" to "چیه", "کدام" to "کدوم", "نتوانستم" to "نتونستم", "می‌توانم" to "می‌تونم")
+            .fold(s) { acc, (a, b) -> acc.replace(a, b) }
+    }
     private var pending: ((String) -> String)? = null
     /** True when the last answer was a question, so the app should listen again. */
     val expecting get() = pending != null
     fun cancel() { pending = null }
 
-    private fun ask(question: String, next: (String) -> String): String { pending = next; return question }
+    internal fun ask(question: String, next: (String) -> String): String { pending = next; return question }
 
-    private fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
+    internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String): String = try {
+    fun handle(raw: String): String = style(reply(raw)).also { lastReply = it }
+
+    private fun reply(raw: String): String = try {
         val t = normalize(raw)
         val next = pending
         pending = null
@@ -72,6 +96,8 @@ class Assistant(private val c: Context) {
     private fun command(t: String): String {
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
+        if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
+        extra(t)?.let { return it }
         return when {
             has("یادداشت", "نت بردار", "بنویس که") -> note(t)
             has("پیام", "پیامک", "اس ام اس") -> if (has("بخون", "بخوان", "دارم", "جدید", "آخرین")) readSms() else sms(t)
@@ -96,7 +122,12 @@ class Assistant(private val c: Context) {
             has("جستجو", "سرچ") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" +
                 Uri.encode(w.filterNot { it in setOf("جستجو", "سرچ", "کن") }.joinToString(" ")))), "در حال جستجو")
             has("باز کن", "اجرا کن") -> app(w.filterNot { it in setOf("باز", "اجرا", "کن", "رو", "را", "برنامه", "لطفا") }.joinToString(" "))
-            has("سلام") -> "سلام! چه کاری برایت انجام بدهم؟"
+            has("اسم من") -> { val n = t.substringAfter("اسم من").removeSuffix(" است").removeSuffix(" هست").trim()
+                if (n.isEmpty()) "اسم تو $name است" else { name = n; c.getSharedPreferences("gooshyar", 0).edit().putString("name", n).apply(); "از این به بعد $n صدایت می‌کنم" } }
+            has("سلام") -> greeting()
+            has("حالت چطور", "خوبی", "چطوری") -> if (casual) "قربونت $name جان، عالی‌ام! تو چطوری؟" else "سپاسگزارم، خوبم. امیدوارم شما هم خوب باشید."
+            has("خداحافظ", "شب بخیر") -> if (casual) "فعلا $name جان، مواظب خودت باش" else "خدانگهدار"
+            has("اسمت چیه", "تو کی هستی") -> "من گوشیارم، دستیار صوتی تو"
             has("ممنون", "مرسی") -> "خواهش می‌کنم"
             has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
             else -> "این را هنوز بلد نیستم. بگو چه کارهایی بلدی"

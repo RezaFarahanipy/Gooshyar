@@ -16,8 +16,9 @@ fun rms(a: FloatArray, from: Int, n: Int): Float {
 enum class Persona(val title: String, val voice: String, val pitch: Float, val speed: Float) {
     AMIR("امیر", "amir", 1.0f, 1.0f),
     GANJI("گنجی", "ganji", 1.0f, 1.0f),
+    HANIEH("هانیه", "haaniye", 1.0f, 1.0f),
     WIZARD("جادوگر پیر", "ganji", 0.78f, 0.88f),
-    FAIRY("پری کوچولو", "amir", 1.45f, 1.05f),
+    FAIRY("پری کوچولو", "haaniye", 1.3f, 1.05f),
     GIANT("غول چراغ", "amir", 0.65f, 0.92f)
 }
 
@@ -39,7 +40,7 @@ class Speaker(private val context: Context) {
     private fun load(voice: String): OfflineTts {
         tts?.let { if (loaded == voice) return it else it.release() }
         tts = null
-        val ready = File(context.filesDir, "voice2.ready")
+        val ready = File(context.filesDir, "voice3.ready")
         if (!ready.exists()) { copy("voice"); ready.createNewFile() }
         val dir = File(context.filesDir, "voice").path
         val vits = OfflineTtsVitsModelConfig().apply {
