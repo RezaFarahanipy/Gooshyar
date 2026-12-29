@@ -13,10 +13,20 @@ fun rms(a: FloatArray, from: Int, n: Int): Float {
     return if (n > 0) sqrt(s / n) else 0f
 }
 
-/** Offline Persian speech (Piper voice). */
+enum class Persona(val title: String, val voice: String, val pitch: Float, val speed: Float) {
+    AMIR("امیر", "amir", 1.0f, 1.0f),
+    GANJI("گنجی", "ganji", 1.0f, 1.0f),
+    WIZARD("جادوگر پیر", "ganji", 0.78f, 0.88f),
+    FAIRY("پری کوچولو", "amir", 1.45f, 1.05f),
+    GIANT("غول چراغ", "amir", 0.65f, 0.92f)
+}
+
+/** Offline Persian speech (Piper voices). */
 class Speaker(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private var tts: OfflineTts? = null
+    private var loaded = ""
+    @Volatile var persona = Persona.AMIR
     @Volatile private var turn = 0
 
     private fun copy(path: String) {
@@ -26,15 +36,17 @@ class Speaker(private val context: Context) {
         else { out.mkdirs(); children.forEach { copy("$path/$it") } }
     }
 
-    private fun load(): OfflineTts = tts ?: run {
-        val ready = File(context.filesDir, "voice.ready")
+    private fun load(voice: String): OfflineTts {
+        tts?.let { if (loaded == voice) return it else it.release() }
+        tts = null
+        val ready = File(context.filesDir, "voice2.ready")
         if (!ready.exists()) { copy("voice"); ready.createNewFile() }
         val dir = File(context.filesDir, "voice").path
         val vits = OfflineTtsVitsModelConfig().apply {
-            model = "$dir/model.onnx"; tokens = "$dir/tokens.txt"; dataDir = "$dir/espeak-ng-data"
+            model = "$dir/$voice.onnx"; tokens = "$dir/$voice.txt"; dataDir = "$dir/espeak-ng-data"
         }
         val config = OfflineTtsConfig().apply { model = OfflineTtsModelConfig().apply { this.vits = vits; numThreads = 2 } }
-        OfflineTts(null, config).also { tts = it }
+        return OfflineTts(null, config).also { tts = it; loaded = voice }
     }
 
     fun stop() { turn++ }
@@ -44,7 +56,8 @@ class Speaker(private val context: Context) {
         worker.execute {
             var track: AudioTrack? = null
             try {
-                val audio = load().generate(text, 0, 1.0f)
+                val who = persona
+                val audio = load(who.voice).generate(text, 0, who.speed)
                 if (mine == turn) {
                     val rate = audio.sampleRate
                     val t = AudioTrack.Builder()
@@ -55,6 +68,7 @@ class Speaker(private val context: Context) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                         .setBufferSizeInBytes(rate / 5 * 4).build()
                     track = t
+                    t.playbackParams = PlaybackParams().setPitch(who.pitch).setSpeed(1f)
                     onStart()
                     t.play()
                     val s = audio.samples

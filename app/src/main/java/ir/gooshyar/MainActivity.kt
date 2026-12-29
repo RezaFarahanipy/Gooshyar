@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,13 +35,18 @@ class MainActivity : ComponentActivity() {
     private var level by mutableFloatStateOf(0f)
     private var muted by mutableStateOf(false)
     private val speaker by lazy { Speaker(applicationContext) }
+    private val assistant by lazy { Assistant(this) }
+    private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
+    private var persona by mutableStateOf(Persona.AMIR)
+    private var resumed = false
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     private fun toggle() {
         if (listening) { engine.stop(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS))
+            permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
+                Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS))
             return
         }
         speaker.stop()
@@ -52,8 +58,8 @@ class MainActivity : ComponentActivity() {
             onText = { s -> runOnUiThread { live = s } },
             onDone = { s -> runOnUiThread {
                 listening = false; live = ""; level = 0f; mode = Mode.THINKING
-                if (s.isNotEmpty()) chat.add(0, "شما: $s")
-                reply(if (s.isEmpty()) "چیزی نشنیدم" else runCommand(this, s))
+                if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
+                else { chat.add(0, "شما: $s"); reply(assistant.handle(s)) }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
             onLevel = { v -> runOnUiThread { level = v } })
@@ -61,12 +67,20 @@ class MainActivity : ComponentActivity() {
 
     private fun reply(text: String) {
         chat.add(0, text)
-        if (muted) { mode = Mode.IDLE; return }
+        if (muted) { mode = Mode.IDLE; followUp(); return }
         speaker.say(text,
             onStart = { runOnUiThread { if (!listening) mode = Mode.SPEAKING } },
             onLevel = { v -> runOnUiThread { if (!listening) level = v } },
-            onEnd = { runOnUiThread { if (!listening) { mode = Mode.IDLE; level = 0f } } })
+            onEnd = { runOnUiThread { if (!listening) { mode = Mode.IDLE; level = 0f; followUp() } } })
     }
+
+    /** After a question, listen again without a touch. */
+    private fun followUp() {
+        if (assistant.expecting && resumed) window.decorView.postDelayed({ if (!listening && resumed && assistant.expecting) toggle() }, 300)
+    }
+
+    override fun onResume() { super.onResume(); resumed = true }
+    override fun onPause() { resumed = false; super.onPause() }
 
     private fun buzz() {
         window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -74,6 +88,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.AMIR
+        speaker.persona = persona
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -85,6 +101,15 @@ class MainActivity : ComponentActivity() {
                             Text("گوشیار", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.headlineSmall)
                             TextButton(onClick = { muted = !muted; if (muted) speaker.stop() }) {
                                 Text(if (muted) "🔇 بی‌صدا" else "🔊 صدا")
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(Persona.entries) { p ->
+                                FilterChip(selected = p == persona, label = { Text(p.title) }, onClick = {
+                                    persona = p; speaker.persona = p
+                                    prefs.edit().putString("persona", p.name).apply()
+                                    if (!listening) reply("سلام، من ${p.title} هستم")
+                                })
                             }
                         }
                         Orb(mode, level, Modifier.fillMaxWidth().aspectRatio(1f).clickable(

@@ -46,6 +46,7 @@ class AsrEngine(private val context: Context) {
                 val done = StringBuilder()
                 var partial = ""
                 var ended = false
+                var heard = ""
                 fun words(a: JSONArray, into: StringBuilder) {
                     for (i in 0 until a.length()) {
                         val w = a.getJSONObject(i)
@@ -65,7 +66,8 @@ class AsrEngine(private val context: Context) {
                             "eou" -> if (e.getDouble("p") > 0.5) ended = true
                         }
                     }
-                    onText("$done $partial".trim())
+                    heard = "$done $partial".trim()
+                    onText(heard)
                 }
                 try {
                     val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
@@ -75,12 +77,18 @@ class AsrEngine(private val context: Context) {
                     r.startRecording()
                     val buf = FloatArray(1600)
                     var total = 0
-                    while (running && !ended && total < 16000 * 15) {
+                    var last = ""
+                    var changedAt = 0
+                    while (running && !ended && total < 16000 * 30) {
                         val n = r.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING)
                         check(n >= 0) { "خطای میکروفون" }
                         total += n
                         onLevel(rms(buf, 0, n))
                         handle(Native.push(session, buf, n))
+                        if (heard != last) { last = heard; changedAt = total }
+                        // 1.4 s without new words ends the sentence; 7 s of nothing gives up.
+                        if (heard.isNotEmpty() && total - changedAt > 22400) ended = true
+                        if (heard.isEmpty() && total > 16000 * 7) ended = true
                     }
                     r.stop()
                 } finally {
