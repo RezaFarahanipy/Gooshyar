@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null) brain.import(uri) { s -> runOnUiThread { live = s } }
     }
     private var settings by mutableStateOf(false)
+    private var theme by mutableStateOf(ThemeChoice.SYSTEM)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -82,7 +84,7 @@ class MainActivity : ComponentActivity() {
         brain.ask(question, assistant.name, assistant.casual,
             onPartial = { s -> runOnUiThread { if (mine == request) live = s } },
             onDone = { text, stats -> runOnUiThread {
-                if (mine == request) { live = ""; chat.add(0, stats); reply(text) }
+                if (mine == request) { live = ""; chat.add(0, "⏱ $stats"); reply(text) }
             } })
     }
 
@@ -113,62 +115,33 @@ class MainActivity : ComponentActivity() {
         speaker.persona = persona
         assistant.name = prefs.getString("name", "رضا") ?: "رضا"
         assistant.casual = prefs.getBoolean("casual", true)
-        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        theme = ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.SYSTEM
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Column(Modifier.fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF0B1026), Color(0xFF1E1148), Color(0xFF05060F))))
-                        .safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("گوشیار", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                            TextButton(onClick = { settings = true }) { Text("⚙️") }
-                            TextButton(onClick = { muted = !muted; if (muted) speaker.stop() }) {
-                                Text(if (muted) "🔇 بی‌صدا" else "🔊 صدا")
-                            }
-                        }
-                        if (settings) {
-                            var name by remember { mutableStateOf(assistant.name) }
-                            var casual by remember { mutableStateOf(assistant.casual) }
-                            AlertDialog(onDismissRequest = { settings = false }, title = { Text("تنظیمات") },
-                                text = { Column {
-                                    OutlinedTextField(name, { name = it }, label = { Text("اسم کوچک شما") }, singleLine = true)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(casual, { casual = true }, { Text("خودمونی") })
-                                        FilterChip(!casual, { casual = false }, { Text("اداری") })
-                                    }
-                                    TextButton(onClick = { settings = false; picker.launch(arrayOf("*/*")) }) {
-                                        Text(if (brain.ready) "تعویض مدل هوش مصنوعی" else "انتخاب مدل هوش مصنوعی")
-                                    }
-                                } },
-                                confirmButton = { TextButton(onClick = {
-                                    assistant.name = name.trim(); assistant.casual = casual
-                                    prefs.edit().putString("name", name.trim()).putBoolean("casual", casual).apply()
-                                    settings = false
-                                    if (!listening) reply(assistant.greeting())
-                                }) { Text("ذخیره") } })
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(Persona.entries) { p ->
-                                FilterChip(selected = p == persona, label = { Text(p.title) }, onClick = {
-                                    persona = p; speaker.persona = p
-                                    prefs.edit().putString("persona", p.name).apply()
-                                    if (!listening) reply("سلام، من ${p.title} هستم")
-                                })
-                            }
-                        }
-                        Orb(mode, level, Modifier.fillMaxWidth().aspectRatio(1f).clickable(
-                            interactionSource = null, indication = null, onClickLabel = "صحبت", onClick = ::toggle))
-                        Text(mode.label, color = mode.b)
-                        AnimatedContent(live, label = "live") {
-                            Text(it, Modifier.padding(8.dp), color = Color.White, style = MaterialTheme.typography.titleLarge)
-                        }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                            items(chat) { Text(it, Modifier.fillMaxWidth().padding(6.dp),
-                                color = Color.White.copy(alpha = if (it.startsWith("شما:")) 0.55f else 0.95f)) }
-                        }
-                    }
-                }
+            val dark = when (theme) { ThemeChoice.SYSTEM -> isSystemInDarkTheme(); ThemeChoice.DARK -> true; else -> false }
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(bars, bars)
+            }
+            GooshyarTheme(dark) {
+                GooshyarScreen(chat, live, mode, level, muted, persona, dark,
+                    onOrb = ::toggle,
+                    onMute = { muted = !muted; if (muted) speaker.stop() },
+                    onSettings = { settings = true },
+                    onPersona = { p ->
+                        persona = p; speaker.persona = p
+                        prefs.edit().putString("persona", p.name).apply()
+                        if (!listening) reply("سلام، من ${p.title} هستم")
+                    })
+                if (settings) SettingsSheet(assistant.name, assistant.casual, theme, brain.ready,
+                    onTheme = { theme = it; prefs.edit().putString("theme", it.name).apply() },
+                    onPickModel = { settings = false; picker.launch(arrayOf("*/*")) },
+                    onSave = { name, casual ->
+                        assistant.name = name; assistant.casual = casual
+                        prefs.edit().putString("name", name).putBoolean("casual", casual).apply()
+                        settings = false
+                        if (!listening) reply(assistant.greeting())
+                    },
+                    onClose = { settings = false })
             }
         }
         if (savedInstanceState == null) {

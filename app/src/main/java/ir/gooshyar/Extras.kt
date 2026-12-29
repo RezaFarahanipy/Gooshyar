@@ -87,6 +87,7 @@ fun Assistant.extra(t: String): String? {
     val day = when { has("پس فردا") -> 2; has("فردا") -> 1; has("دیروز") -> -1; else -> 0 }
     val label = when (day) { 2 -> "پس فردا"; 1 -> "فردا"; -1 -> "دیروز"; else -> "امروز" }
     return when {
+        has("آب و هوا", "هواشناسی", "هوا چطور", "هوا چه", "هوای امروز", "هوای فردا", "قیمت دلار", "قیمت طلا", "اخبار") -> view("https://www.google.com/search?q=" + Uri.encode(t), "در اینترنت جستجو کردم")
         has("میلادی") -> "$label ${date("gregorian", "EEEE d MMMM y", day)} میلادی است"
         has("قمری") -> "$label ${date("islamic-umalqura", "d MMMM y", day)} قمری است"
         has("چندمه", "چندم", "تاریخ", "چند شنبه", "چندشنبه", "چه روزی") -> "$label ${date("persian", "EEEE d MMMM y", day)} است"
@@ -104,7 +105,6 @@ fun Assistant.extra(t: String): String? {
         has("روشنایی", "نور صفحه") -> open(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS), "تنظیمات صفحه را باز کردم")
         has("هواپیما") -> open(Intent(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS), "تنظیمات حالت پرواز را باز کردم")
         has("فیلم بگیر", "ضبط فیلم") -> open(Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA), "دوربین فیلم‌برداری باز شد")
-        has("آب و هوا", "هواشناسی", "قیمت دلار", "قیمت طلا", "اخبار") -> view("https://www.google.com/search?q=" + Uri.encode(t), "در اینترنت جستجو کردم")
         else -> null
     }
 }

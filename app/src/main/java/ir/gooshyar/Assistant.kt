@@ -103,7 +103,8 @@ class Assistant(private val c: Context) {
         return when {
             has("یادداشت", "نت بردار", "بنویس که") -> note(t)
             has("پیام", "پیامک", "اس ام اس") -> if (has("بخون", "بخوان", "دارم", "جدید", "آخرین")) readSms() else sms(t)
-            has("زنگ بزن", "تماس بگیر") -> call(t)
+            has("زنگ بزن", "تماس بگیر") || (Regex("(^شماره .+| رو| را) بگیر$").containsMatchIn(t) &&
+                !has("عکس", "فیلم", "اسکرین")) -> call(t)
             "تایمر" in w -> timer(t)
             has("بیدارم", "آلارم", "زنگ ساعت") -> alarm(t)
             has("چراغ") -> torch(!has("خاموش"))
@@ -203,7 +204,7 @@ class Assistant(private val c: Context) {
     }
 
     private fun call(t: String): String {
-        val name = t.split(' ').filterNot { it in setOf("زنگ", "بزن", "تماس", "بگیر", "به", "با", "رو", "لطفا", "یه") }.joinToString(" ")
+        val name = t.split(' ').filterNot { it in setOf("زنگ", "بزن", "تماس", "بگیر", "شماره", "را", "به", "با", "رو", "لطفا", "یه") }.joinToString(" ")
         return person(name) {
             c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", it.number, null)))
             "در حال تماس با ${it.name}"
@@ -214,8 +215,15 @@ class Assistant(private val c: Context) {
         var rest = t.split(' ').filterNot { it in setOf("پیام", "پیامک", "اس", "ام", "بده", "بفرست", "بزن", "به", "برای", "لطفا", "یه") }.joinToString(" ")
         var body = ""
         if (" که " in rest) { body = rest.substringAfter(" که "); rest = rest.substringBefore(" که ") }
-        else contacts().map { it.name }.filter { rest.startsWith("$it ") }.maxByOrNull { it.length }
-            ?.let { body = rest.removePrefix(it).trim(); rest = it }
+        else {
+            val all = contacts()
+            val words = rest.split(' ')
+            val count = (words.size downTo 1).firstOrNull { n ->
+                val spoken = words.take(n).joinToString(" ")
+                all.any { " ${it.name} ".contains(" $spoken ") }
+            }
+            if (count != null) { body = words.drop(count).joinToString(" "); rest = words.take(count).joinToString(" ") }
+        }
         return person(rest) { who ->
             fun confirm(text: String) = ask("برای ${who.name} بنویسم: $text. بفرستم؟") {
                 if (yes(it)) {
@@ -234,14 +242,16 @@ class Assistant(private val c: Context) {
         "پیام‌ها را باز کردم")
 
     private fun app(name: String): String {
-        val known = mapOf("تلگرام" to "telegram", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
+        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
             "اینستاگرام" to "instagram", "اینستا" to "instagram", "یوتیوب" to "youtube", "کروم" to "chrome",
             "تنظیمات" to "settings", "گالری" to "gallery", "ماشین حساب" to "calculator", "تقویم" to "calendar")
         if (name.isBlank()) return ask("کدام برنامه؟") { app(it) }
         val key = known[name] ?: name
         val pm = c.packageManager
         val found = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull {
-            normalize(it.loadLabel(pm).toString()).contains(name) || it.activityInfo.packageName.contains(key, true)
+            normalize(it.loadLabel(pm).toString()).contains(name) || it.activityInfo.packageName.contains(key, true) ||
+                it.loadLabel(pm).toString().contains(key, true) ||
+                (key == "telegram" && it.activityInfo.packageName.contains("challegram"))
         } ?: return "برنامه‌ی $name را پیدا نکردم"
         val i = pm.getLaunchIntentForPackage(found.activityInfo.packageName) ?: return "نتوانستم بازش کنم"
         return open(i, "$name را باز کردم")

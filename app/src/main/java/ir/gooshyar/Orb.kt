@@ -59,7 +59,7 @@ half4 main(float2 xy) {
 """
 
 @Composable
-fun Orb(mode: Mode, level: Float, modifier: Modifier) {
+fun Orb(mode: Mode, level: Float, dark: Boolean, modifier: Modifier) {
     val a by animateColorAsState(mode.a, tween(900), label = "a")
     val b by animateColorAsState(mode.b, tween(900), label = "b")
     val loud by animateFloatAsState((level * 7f).coerceIn(0f, 1f), spring(stiffness = 300f), label = "loud")
@@ -85,16 +85,20 @@ fun Orb(mode: Mode, level: Float, modifier: Modifier) {
         fun polar(angle: Float, d: Float) = Offset(c.x + d * cos(angle), c.y + d * sin(angle))
         fun glow(p: Offset, radius: Float, color: Color) =
             drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), p, radius), radius, p)
-        glow(c, r * 1.75f, a.copy(alpha = 0.6f + 0.3f * loud))
+        glow(c, r * 1.75f, a.copy(alpha = (if (dark) 0.6f else 0.3f) + 0.3f * loud))
+        // light colours vanish on a light background
+        val ink0 = if (dark) b else a
+        val spark = if (dark) Color.White else a
+        val add = if (dark) BlendMode.Plus else BlendMode.SrcOver
         // magic circle with runes
         for (k in 0..1) rotate(time * (if (k == 0) 9f else -14f), c) {
             val d = r * (1.3f + k * 0.2f)
-            drawCircle(b.copy(alpha = 0.25f + 0.35f * power), d, c, style = Stroke(2f))
+            drawCircle(ink0.copy(alpha = 0.25f + 0.35f * power), d, c, style = Stroke(2f))
             val n = 24 + k * 12
             for (i in 0 until n) rotate(360f / n * i, c) {
                 val o = Offset(c.x, c.y - d - r * 0.075f)
                 val h = r * 0.045f
-                val ink = b.copy(alpha = 0.3f + 0.5f * max(0f, sin(time * 2f + i)))
+                val ink = ink0.copy(alpha = 0.3f + 0.5f * max(0f, sin(time * 2f + i)))
                 drawLine(ink, o + Offset(0f, -h), o + Offset(0f, h), 3f)
                 drawLine(ink, o + Offset(0f, -h), o + Offset(h * (i % 3 - 1), 0f), 3f)
                 if (i % 2 == 0) drawLine(ink, o, o + Offset(h * 0.8f, h * 0.7f), 3f)
@@ -134,7 +138,7 @@ fun Orb(mode: Mode, level: Float, modifier: Modifier) {
             for (i in 0..18) {
                 val t = time * (1.2f + k * 0.35f) - i * 0.07f
                 val p = Offset(c.x + r * 1.18f * cos(t), c.y + r * 0.34f * sin(t))
-                drawCircle(b.copy(alpha = (1f - i / 19f) * (0.35f + 0.6f * power)), 7f * (1f - i / 22f), p, blendMode = BlendMode.Plus)
+                drawCircle(ink0.copy(alpha = (1f - i / 19f) * (0.35f + 0.6f * power)), 7f * (1f - i / 22f), p, blendMode = add)
             }
         }
         // rising fairy dust
@@ -144,8 +148,8 @@ fun Orb(mode: Mode, level: Float, modifier: Modifier) {
                 c.y + r * 1.5f - life * r * 3f)
             val alpha = sin(life * 3.14f) * (0.35f + 0.5f * power)
             val len = 3f + i % 4 + 8f * loud
-            drawLine(Color.White.copy(alpha = alpha), p - Offset(len, 0f), p + Offset(len, 0f), 1.5f)
-            drawLine(Color.White.copy(alpha = alpha), p - Offset(0f, len), p + Offset(0f, len), 1.5f)
+            drawLine(spark.copy(alpha = alpha), p - Offset(len, 0f), p + Offset(len, 0f), 1.5f)
+            drawLine(spark.copy(alpha = alpha), p - Offset(0f, len), p + Offset(0f, len), 1.5f)
         }
         // golden stand
         val gold = Brush.horizontalGradient(listOf(Color(0xFF5C3B0A), Color(0xFFFCD34D), Color(0xFF5C3B0A)), c.x - r, c.x + r)
