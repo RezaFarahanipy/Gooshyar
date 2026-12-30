@@ -120,7 +120,9 @@ fun Assistant.extra(t: String): String? {
 private fun Assistant.shopping(t: String): String {
     val file = File(context.filesDir, "shopping.json")
     val list = if (file.exists()) JSONArray(file.readText()) else JSONArray()
-    if ("پاک" in t || "خالی" in t) { file.delete(); return "لیست خرید خالی شد" }
+    if ("پاک" in t || "خالی" in t) return ask("لیست خرید را پاک کنم؟") {
+        if (yes(it)) { file.delete(); "لیست خرید خالی شد" } else "پاک نکردم"
+    }
     val item = t.replace(Regex("به لیست خرید|لیست خرید|اضافه کن|بنویس|بخون|بخوان| رو | را "), " ").trim()
     if ("بخون" in t || "بخوان" in t || "چی" in t.split(' ') || item.isEmpty())
         return if (list.length() == 0) "لیست خرید خالی است"

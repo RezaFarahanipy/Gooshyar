@@ -61,14 +61,20 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(false)
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
 
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val again = assistant.retry
+        assistant.retry = null
+        when {
+            again != null && granted.values.all { it } -> dispatch(again(), "", false)
+            again != null -> { assistant.cancel(); reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد") }
+            granted[Manifest.permission.RECORD_AUDIO] == true -> toggle()
+        }
+    }
 
     private fun toggle() {
         if (listening) { engine.stop(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
-                Manifest.permission.CALL_PHONE, Manifest.permission.READ_SMS, *(if (android.os.Build.VERSION.SDK_INT >= 31)
-                    arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()), Manifest.permission.SEND_SMS))
+            permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             return
         }
         speaker.stop()
@@ -94,6 +100,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
+        assistant.needed?.let {
+            assistant.needed = null
+            mode = Mode.IDLE
+            permissions.launch(arrayOf(*it))
+            return
+        }
         val price = assistant.priceQuery
         if (price != null) {
             assistant.priceQuery = null

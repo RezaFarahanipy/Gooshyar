@@ -96,7 +96,8 @@ class Assistant(private val c: Context) {
                 "do" -> command(a)
                 else -> { unknown = true; "این کار را هنوز بلد نیستم" }
             }
-        } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
+        } catch (e: NeedsPermission) { needed = e.permissions; retry = { act(line, said) }; "" }
+        catch (e: SecurityException) { "مجوز این کار داده نشده است" }
         catch (e: Exception) { "نتوانستم این کار را انجام بدهم" }
         return style(result).also { lastReply = it }
     }
@@ -162,7 +163,7 @@ class Assistant(private val c: Context) {
 
     fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
-    private fun reply(raw: String): String = try {
+    private fun reply(raw: String): String { val before = pending; val model = fromModel; return try {
         val t = normalize(raw)
         val next = pending
         pending = null
@@ -171,8 +172,9 @@ class Assistant(private val c: Context) {
             t.split(' ').any { it in setOf("لغو", "بیخیال", "ولش", "منصرف", "صبر") } -> "باشه، لغو شد"
             else -> next(t)
         }
-    } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
-    catch (e: Exception) { "نتوانستم این کار را انجام بدهم" }
+    } catch (e: NeedsPermission) { pending = before; needed = e.permissions; retry = { handle(raw, model) }; "" }
+    catch (e: SecurityException) { "مجوز این کار داده نشده است" }
+    catch (e: Exception) { "نتوانستم این کار را انجام بدهم" } }
 
     private fun command(t: String): String {
         val w = t.split(' ')
@@ -252,6 +254,7 @@ class Assistant(private val c: Context) {
     private fun bluetooth(on: Boolean): String {
         val adapter = c.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
             ?: return "این گوشی بلوتوث ندارد"
+        if (on && Build.VERSION.SDK_INT >= 31) need(android.Manifest.permission.BLUETOOTH_CONNECT)
         if (adapter.isEnabled == on) return if (on) "بلوتوث روشن است" else "بلوتوث خاموش است"
         // Android only lets an app ask to switch it on; switching off is left to the user.
         return if (on) open(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "برای روشن شدن، اجازه را تایید کن")
@@ -291,14 +294,17 @@ class Assistant(private val c: Context) {
         return if (body.isEmpty()) ask("چی یادداشت کنم؟") { save(it) } else save(body)
     }
 
-    private fun yes(t: String): Boolean {
-        val agree = setOf("بله", "آره", "اره", "بفرست", "بفرستش", "حتما", "باشه", "اوکی", "تایید", "بگیر", "بزن")
-        val filler = setOf("کن", "پاک", "لطفا", "دیگه", "جان", "آقا", "زنگ", "تماس")
-        val w = t.split(' ')
-        return w.any { it in agree } && w.all { it in agree || it in filler }
+    /** Set when the last action stopped for a permission; [retry] runs it again. */
+    var needed: Array<out String>? = null
+    var retry: (() -> String)? = null
+
+    private fun need(vararg permissions: String) {
+        val missing = permissions.filter { c.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) throw NeedsPermission(*missing.toTypedArray())
     }
 
     private fun contacts(): List<Contact> {
+        need(android.Manifest.permission.READ_CONTACTS)
         val out = mutableListOf<Contact>()
         c.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
             while (it.moveToNext()) out.add(Contact(normalize(it.getString(0) ?: continue), it.getString(1) ?: continue))
@@ -329,14 +335,13 @@ class Assistant(private val c: Context) {
 
     private fun call(t: String): String {
         val name = t.split(' ').filterNot { it in setOf("زنگ", "بزن", "تماس", "بگیر", "شماره", "را", "به", "با", "رو", "لطفا", "یه") }.joinToString(" ")
-        val confirm = fromModel
         return person(name) { who ->
             fun dial(): String {
+                need(android.Manifest.permission.CALL_PHONE)
                 c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", who.number, null)))
                 return "در حال تماس با ${who.name}"
             }
-            // A call the model guessed at needs a yes first.
-            if (confirm) ask("با ${who.name} تماس بگیرم؟") { if (yes(it)) dial() else "تماس نگرفتم" } else dial()
+            ask("با ${who.name} تماس بگیرم؟") { if (yes(it)) dial() else "تماس نگرفتم" }
         }
     }
 
@@ -357,6 +362,7 @@ class Assistant(private val c: Context) {
         return person(rest) { who ->
             fun confirm(text: String) = ask("برای ${who.name} بنویسم: $text. بفرستم؟") {
                 if (yes(it)) {
+                    need(android.Manifest.permission.SEND_SMS)
                     val sm = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(SmsManager::class.java)
                         else @Suppress("DEPRECATION") SmsManager.getDefault()
                     sm.sendMultipartTextMessage(who.number, null, sm.divideMessage(text), null, null)
@@ -369,8 +375,10 @@ class Assistant(private val c: Context) {
 
     // Only the "sms" build declares READ_SMS; the normal one opens the messaging app.
     private fun readSms(): String {
-        if (c.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            return open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING), "پیام‌ها را باز کردم")
+        val declared = c.packageManager.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains(android.Manifest.permission.READ_SMS) == true
+        if (!declared) return open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING), "پیام‌ها را باز کردم")
+        need(android.Manifest.permission.READ_SMS)
         val out = mutableListOf<String>()
         c.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body"), null, null, "date DESC")?.use {
             while (out.size < 3 && it.moveToNext()) out.add("از ${it.getString(0) ?: "ناشناس"}: ${it.getString(1).orEmpty().take(200)}")
