@@ -46,6 +46,7 @@ class AsrEngine(private val context: Context) {
                 val done = StringBuilder()
                 var partial = ""
                 var ended = false
+                var eou = false
                 var heard = ""
                 fun words(a: JSONArray, into: StringBuilder) {
                     for (i in 0 until a.length()) {
@@ -63,7 +64,7 @@ class AsrEngine(private val context: Context) {
                             "partial" -> partial = StringBuilder().also {
                                 words(e.getJSONArray("open"), it); words(e.getJSONArray("tail"), it)
                             }.toString()
-                            "eou" -> if (e.getDouble("p") > 0.5) ended = true
+                            "eou" -> if (e.getDouble("p") > 0.5) eou = true
                         }
                     }
                     heard = "$done $partial".trim()
@@ -85,10 +86,10 @@ class AsrEngine(private val context: Context) {
                         total += n
                         onLevel(rms(buf, 0, n))
                         handle(Native.push(session, buf, n))
-                        if (heard != last) { last = heard; changedAt = total }
+                        if (heard != last) { if (total - changedAt > 14400) eou = false; last = heard; changedAt = total }
                         // 1.4 s without new words ends the sentence; 7 s of nothing gives up.
                         val quiet = total - changedAt
-                        ended = heard.isNotEmpty() && (quiet > 30400 || (ended && quiet > 14400))
+                        ended = heard.isNotEmpty() && (quiet > 30400 || (eou && quiet > 14400))
                         if (heard.isEmpty() && total > 16000 * 7) ended = true
                     }
                     r.stop()
