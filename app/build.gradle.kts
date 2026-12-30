@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.0"
+        versionName = "1.0.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -23,6 +23,8 @@ android {
             }
         }
     }
+    buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("debug") } }
+    lint { checkReleaseBuilds = false }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }

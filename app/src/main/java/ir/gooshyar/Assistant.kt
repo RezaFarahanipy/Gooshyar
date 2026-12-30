@@ -44,7 +44,7 @@ fun numbersIn(text: String): List<Int> {
     return out
 }
 
-private data class Contact(val name: String, val number: String)
+internal data class Contact(val name: String, val number: String)
 
 class Assistant(private val c: Context) {
     internal val context get() = c
@@ -56,7 +56,7 @@ class Assistant(private val c: Context) {
     /** City and day (0 today) when the last sentence asked for the weather. */
     var weather: Pair<String, Int>? = null
     var city = "تهران"
-    private val prefs get() = c.getSharedPreferences("gooshyar", 0)
+    internal val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
     /** Short sentences that are unambiguous enough to run without asking the model. */
     fun quick(raw: String) = isDevice(normalize(raw)) || isPlanner(normalize(raw)) ||
@@ -105,18 +105,6 @@ class Assistant(private val c: Context) {
 
     /** What to look up in the price channel, when the model asked for a price. */
     var priceQuery: String? = null
-
-    private fun chatWith(service: String, name: String, text: String) = person(name) { who ->
-        var n = who.number.filter { it.isDigit() || it == '+' }
-        n = when { n.startsWith("+") -> n.drop(1); n.startsWith("00") -> n.drop(2); n.startsWith("0") -> "98" + n.drop(1); else -> n }
-        val url = if (service == "telegram") "https://t.me/+$n?text=${Uri.encode(text)}"
-            else "https://wa.me/$n?text=${Uri.encode(text)}"
-        open(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { if (service == "telegram") setPackage("org.telegram.messenger") }, "گفتگوی ${who.name} باز شد. دکمه‌ی ارسال را بزن")
-    }
-
-    // Rubika and Bale have no link to a phone number, so the text is shared and the person picks the chat.
-    private fun shareTo(pkg: String, title: String, name: String, text: String) = open(Intent(Intent.ACTION_SEND)
-        .setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text), "$title باز شد. $name را انتخاب کن")
 
     private fun navigate(place: String, app: String): String {
         val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
@@ -304,18 +292,9 @@ class Assistant(private val c: Context) {
     var needed: Array<out String>? = null
     var retry: (() -> String)? = null
 
-    private fun need(vararg permissions: String) {
+    internal fun need(vararg permissions: String) {
         val missing = permissions.filter { c.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) throw NeedsPermission(*missing.toTypedArray())
-    }
-
-    private fun contacts(): List<Contact> {
-        need(android.Manifest.permission.READ_CONTACTS)
-        val out = mutableListOf<Contact>()
-        c.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
-            while (it.moveToNext()) out.add(Contact(cleanName(it.getString(0) ?: continue), it.getString(1) ?: continue))
-        }
-        return out.distinctBy { it.name }
     }
 
     /** A spoken name that matched nobody; the screen then opens the contact picker. */
@@ -328,85 +307,6 @@ class Assistant(private val c: Context) {
             "از این به بعد «$spoken» یعنی $who. دوباره بگو تا انجامش بدهم"
         }
     } ?: "مخاطبی انتخاب نشد"
-
-    /** Finds one person for the spoken name, asking when several match. */
-    private fun person(name: String, then: (Contact) -> String): String {
-        if (name.isBlank()) return ask("به چه کسی؟") { person(it, then) }
-        // a person picked by hand for this spoken name wins
-        prefs.getString("alias_$name", null)?.let { return then(Contact(it.substringBefore('|'), it.substringAfter('|'))) }
-        val all = contacts()
-        val exact = all.filter { it.name == name }
-        val strong = exact.ifEmpty { all.filter { nameScore(name, it.name) == 2 } }
-        val found = strong.ifEmpty { all.filter { nameScore(name, it.name) == 1 } }
-        return when {
-            found.isEmpty() -> {
-                pickFor = name
-                "«$name» را بین ${all.size} مخاطب پیدا نکردم. یک بار خودت انتخابش کن تا یادم بماند"
-            }
-            found.size == 1 && strong.isNotEmpty() -> then(found[0])
-            found.size == 1 -> ask("منظورت ${found[0].name} است؟") { if (yes(it)) then(found[0]) else "باشه، اسم را دقیق‌تر بگو" }
-            else -> {
-                val some = found.take(4)
-                ask("کدام؟ " + some.mapIndexed { i, c -> "${listOf("اولی", "دومی", "سومی", "چهارمی")[i]} ${c.name}" }.joinToString("، ")) { answer ->
-                    val i = listOf("اول", "دوم", "سوم", "چهارم").indexOfFirst { it in answer }
-                    if (i in some.indices) then(some[i]) else person(answer, then)
-                }
-            }
-        }
-    }
-
-    private fun call(t: String): String {
-        val name = t.split(' ').filterNot { it in setOf("زنگ", "بزن", "تماس", "بگیر", "شماره", "را", "به", "با", "رو", "لطفا", "یه") }.joinToString(" ")
-        return person(name) { who ->
-            fun dial(): String {
-                need(android.Manifest.permission.CALL_PHONE)
-                c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", who.number, null)))
-                return "در حال تماس با ${who.name}"
-            }
-            ask("با ${who.name} تماس بگیرم؟") { if (yes(it)) dial() else "تماس نگرفتم" }
-        }
-    }
-
-    private fun sms(t: String): String {
-        var rest = t.substringBefore(" که ").split(' ').filterNot { it in setOf("پیام", "پیامک", "اس", "ام", "بده", "بفرست", "بزن", "به", "برای", "لطفا", "یه") }.joinToString(" ")
-        val after = if (" که " in t) t.substringAfter(" که ") else ""
-        var body = ""
-        if (" که " in t) body = after
-        else {
-            val all = contacts()
-            val words = rest.split(' ')
-            val count = (words.size downTo 1).firstOrNull { n ->
-                val spoken = words.take(n).joinToString(" ")
-                all.any { nameScore(spoken, it.name) > 0 }
-            }
-            if (count != null) { body = words.drop(count).joinToString(" "); rest = words.take(count).joinToString(" ") }
-        }
-        return person(rest) { who ->
-            fun confirm(text: String) = ask("برای ${who.name} بنویسم: $text. بفرستم؟") {
-                if (yes(it)) {
-                    need(android.Manifest.permission.SEND_SMS)
-                    val sm = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(SmsManager::class.java)
-                        else @Suppress("DEPRECATION") SmsManager.getDefault()
-                    sm.sendMultipartTextMessage(who.number, null, sm.divideMessage(text), null, null)
-                    "پیام را فرستادم"
-                } else "نفرستادم"
-            }
-            if (body.isBlank()) ask("متن پیام چیست؟") { confirm(it) } else confirm(body)
-        }
-    }
-
-    // Only the "sms" build declares READ_SMS; the normal one opens the messaging app.
-    private fun readSms(): String {
-        val declared = c.packageManager.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
-            .requestedPermissions?.contains(android.Manifest.permission.READ_SMS) == true
-        if (!declared) return open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING), "پیام‌ها را باز کردم")
-        need(android.Manifest.permission.READ_SMS)
-        val out = mutableListOf<String>()
-        c.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body"), null, null, "date DESC")?.use {
-            while (out.size < 3 && it.moveToNext()) out.add("از ${it.getString(0) ?: "ناشناس"}: ${it.getString(1).orEmpty().take(200)}")
-        }
-        return if (out.isEmpty()) "پیامی نداری" else out.joinToString("\n")
-    }
 
     private fun app(name: String): String {
         val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "نشان" to "neshan", "روبیکا" to "resaneh1", "بله" to "ir.nasim", "ایکس" to "com.twitter", "توییتر" to "com.twitter", "تویتر" to "com.twitter", "بلد" to "balad", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",

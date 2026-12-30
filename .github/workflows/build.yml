@@ -41,7 +41,7 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
-          if ! KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle testDebugUnitTest assembleDebug > build.log 2>&1; then
+          if ! KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle testReleaseUnitTest assembleRelease > build.log 2>&1; then
             cat build.log
             MSG=$(grep -E '^e: |error:|What went wrong|FAILED|AssertionError' -A6 build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=build::$MSG"
@@ -51,12 +51,12 @@ jobs:
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/gooshyar.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/gooshyar.apk"
           sed -i 's|<uses-permission android:name="android.permission.SEND_SMS"/>|&<uses-permission android:name="android.permission.READ_SMS"/>|' app/src/main/AndroidManifest.xml
-          KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/gooshyar-sms.apk"
+          KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/gooshyar-sms.apk"
       - uses: actions/upload-artifact@v4
-        with: { name: gooshyar, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: gooshyar, path: app/build/outputs/apk/release/*.apk }
       - name: release
         env:
           GH_TOKEN: ${{ github.token }}
