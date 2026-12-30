@@ -66,7 +66,7 @@ fun Orb(mode: Mode, level: Float, dark: Boolean, modifier: Modifier) {
     val power by animateFloatAsState(if (mode == Mode.IDLE) 0f else 1f, tween(800), label = "power")
     var time by remember { mutableFloatStateOf(0f) }
     var burst by remember { mutableFloatStateOf(9f) }
-    val speed by rememberUpdatedState(if (mode == Mode.THINKING) 3.5f else 1f)
+    val speed by rememberUpdatedState(when (mode) { Mode.THINKING -> 3.5f; Mode.IDLE -> 0.35f; else -> 1f })
     LaunchedEffect(mode) { burst = 0f }
     LaunchedEffect(Unit) {
         var last = 0L

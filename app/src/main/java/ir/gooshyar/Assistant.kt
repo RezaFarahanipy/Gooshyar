@@ -59,7 +59,8 @@ class Assistant(private val c: Context) {
     private val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
     /** Short sentences that are unambiguous enough to run without asking the model. */
-    fun quick(raw: String) = isDevice(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( ?قوه)?(و| رو| را)? (روشن|خاموش)( کن)?|" +
+    fun quick(raw: String) = isDevice(normalize(raw)) || isPlanner(normalize(raw)) ||
+        c.getSharedPreferences("macros", 0).contains(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( ?قوه)?(و| رو| را)? (روشن|خاموش)( کن)?|" +
         "صبح بخیر|سلام|تایمر .*(دقیقه|ثانیه|ساعت|ربع).*)").matches(normalize(raw))
 
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
@@ -189,6 +190,11 @@ class Assistant(private val c: Context) {
                 return "شهرت را $n گذاشتم"
             }
         }
+        // the user's own command: run its steps one after another
+        c.getSharedPreferences("macros", 0).getString(t, null)?.let { steps ->
+            return steps.split(" بعدش ", " سپس ").filter { it != t }.joinToString(". ") { command(it.trim()) }
+        }
+        planner(t)?.let { return it }
         device(t)?.let { return it }
         extra(t)?.let { return it }
         return when {
@@ -237,7 +243,7 @@ class Assistant(private val c: Context) {
         val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
         val last = if (notes.length() == 0) "یادداشتی نداری." else "آخرین یادداشت: ${notes.getString(notes.length() - 1)}."
         intro = (if (casual) "صبح بخیر $name جان! " else "صبح بخیر جناب $name. ") +
-            format("'امروز' EEEE d MMMM، 'ساعت' H 'و' m 'دقیقه است. '") + last + " "
+            format("'امروز' EEEE d MMMM، 'ساعت' H 'و' m 'دقیقه است. '") + last + " " + dayReport() + " "
         weather = city to 0
         return ""
     }

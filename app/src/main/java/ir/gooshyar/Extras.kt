@@ -73,22 +73,6 @@ fun Assistant.extra(t: String): String? {
     if (has("واتساپ", "واتس اپ") && has("بنویس", "پیام", "بفرست")) return share("com.whatsapp", without("واتساپ", "واتس", "اپ", "بنویس", "پیام", "بفرست"))
     if (has("پیام", "اس ام اس")) return null
     if (has("لیست خرید")) return shopping(t)
-    if (has("یادم بنداز", "یادم بیار", "یادآوری")) {
-        // "in ten minutes" is a timer; "tomorrow at ten" belongs in the calendar
-        val relative = "دیگه" in w || "بعد" in w || !Regex("ساعت \\S+").containsMatchIn(t)
-        val seconds = durationSeconds(t)
-        if (relative && seconds != null && has("دقیقه", "ساعت", "ربع")) return open(Intent(AlarmClock.ACTION_SET_TIMER)
-            .putExtra(AlarmClock.EXTRA_LENGTH, seconds).putExtra(AlarmClock.EXTRA_MESSAGE, t)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "یادآوری برای ${sayDuration(seconds)} دیگر گذاشتم")
-        val event = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, t)
-        clockTime(t.substringAfter("ساعت ", ""))?.let { (h, m) ->
-            val at = Calendar.getInstance()
-            at.add(Calendar.DAY_OF_YEAR, when { has("پس فردا") -> 2; has("فردا") -> 1; else -> 0 })
-            at.set(Calendar.HOUR_OF_DAY, h); at.set(Calendar.MINUTE, m); at.set(Calendar.SECOND, 0)
-            event.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.timeInMillis)
-        }
-        return open(event, "یادآوری را در تقویم آماده کردم. ذخیره‌اش کن")
-    }
     if (has("قرار ", "جلسه", "رویداد")) return open(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
         .putExtra(CalendarContract.Events.TITLE, t), "رویداد را در تقویم آماده کردم")
     calculate(t)?.let { return it }
