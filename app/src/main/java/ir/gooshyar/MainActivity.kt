@@ -44,6 +44,16 @@ class MainActivity : ComponentActivity() {
     private var resumed = false
     private val brain by lazy { Brain(applicationContext) }
     private var request = 0
+    private var personas by mutableStateOf(listOf<Persona>())
+    private val voicePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            live = "در حال کپی صدای سیلا…"
+            kotlin.concurrent.thread {
+                val message = speaker.cilla.import(uris)
+                runOnUiThread { live = ""; chat.add(0, message); personas = speaker.available() }
+            }
+        }
+    }
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) brain.import(uri) { s -> runOnUiThread { live = s } }
     }
@@ -130,7 +140,10 @@ class MainActivity : ComponentActivity() {
         speaker.say(text,
             onStart = { runOnUiThread { if (!listening) mode = Mode.SPEAKING } },
             onLevel = { v -> runOnUiThread { if (!listening) level = v } },
-            onEnd = { runOnUiThread { if (!listening) { mode = Mode.IDLE; level = 0f; followUp() } } })
+            onEnd = { runOnUiThread {
+                speaker.lastError?.let { chat.add(0, "صدای سیلا خطا داد: $it"); speaker.lastError = null }
+                if (!listening) { mode = Mode.IDLE; level = 0f; followUp() }
+            } })
     }
 
     /** After a question, listen again without a touch. */
@@ -165,6 +178,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.MUSA
         speaker.persona = persona
+        personas = speaker.available()
         assistant.name = prefs.getString("name", "رضا") ?: "رضا"
         assistant.casual = prefs.getBoolean("casual", true)
         assistant.city = prefs.getString("city", "تهران") ?: "تهران"
@@ -176,7 +190,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
             }
             GooshyarTheme(dark) {
-                GooshyarScreen(chat, live, mode, level, muted, persona, dark,
+                GooshyarScreen(chat, live, mode, level, muted, persona, dark, personas,
                     onOrb = ::toggle,
                     onMute = { muted = !muted; if (muted) speaker.stop() },
                     onSettings = { settings = true },
@@ -195,6 +209,7 @@ class MainActivity : ComponentActivity() {
                         if (!listening) reply(assistant.greeting())
                     },
                     onClose = { settings = false },
+                    onPickVoice = { settings = false; voicePicker.launch(arrayOf("*/*")) },
                     floating = prefs.getBoolean("floating", false),
                     onFloating = { settings = false; toggleFloating() },
                     channel = prefs.getString("channel", "").orEmpty(),

@@ -23,6 +23,15 @@ jobs:
           gunzip -c models/silero_vad.onnx.gz > $M/assets/silero_vad.onnx
           cp include/tinyasr.h $M/cpp/
           cp target/aarch64-linux-android/release/libtinyasr.a $M/jniLibs/arm64-v8a/
+      - name: phonon (Cilla runtime)
+        run: |
+          git clone -q https://github.com/gradium-ai/xn-ptts
+          cd xn-ptts && git checkout -q c128eb542ee484ce658b3bc1f4e98ede4d23849f
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C strip=symbols -C link-arg=-Wl,-z,max-page-size=16384 -C target-cpu=generic -C target-feature=+dotprod,+fp16"
+          cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release -p ptts-ffi
       - name: persian voice
         run: |
           mkdir -p app/libs app/src/main/assets/voice

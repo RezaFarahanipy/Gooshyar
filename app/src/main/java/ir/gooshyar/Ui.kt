@@ -78,7 +78,7 @@ private fun latest(chat: List<String>, live: String): List<String> {
 
 @Composable
 fun GooshyarScreen(
-    chat: List<String>, live: String, mode: Mode, level: Float, muted: Boolean, persona: Persona, dark: Boolean,
+    chat: List<String>, live: String, mode: Mode, level: Float, muted: Boolean, persona: Persona, dark: Boolean, personas: List<Persona>,
     onOrb: () -> Unit, onMute: () -> Unit, onSettings: () -> Unit, onPersona: (Persona) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -97,7 +97,7 @@ fun GooshyarScreen(
             RoundButton("⚙️", onSettings)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Persona.entries) { p ->
+            items(personas) { p ->
                 Surface(onClick = { onPersona(p) }, shape = CircleShape,
                     color = if (p == persona) colors.primary else colors.surface,
                     contentColor = if (p == persona) colors.onPrimary else colors.onSurface, shadowElevation = 2.dp) {
@@ -151,7 +151,7 @@ private fun <T> Choice(title: String, options: List<Pair<T, String>>, selected: 
 fun SettingsSheet(
     initialName: String, initialCasual: Boolean, theme: ThemeChoice, hasModel: Boolean,
     onTheme: (ThemeChoice) -> Unit, onPickModel: () -> Unit, onSave: (String, Boolean) -> Unit, onClose: () -> Unit,
-    floating: Boolean, onFloating: () -> Unit, channel: String, onChannel: (String) -> Unit
+    floating: Boolean, onFloating: () -> Unit, channel: String, onChannel: (String) -> Unit, onPickVoice: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var casual by remember { mutableStateOf(initialCasual) }
@@ -168,6 +168,9 @@ fun SettingsSheet(
             Choice("ظاهر", ThemeChoice.entries.map { it to it.title }, theme, onTheme)
             OutlinedButton(onClick = onPickModel, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(if (hasModel) "✅ مدل هوش مصنوعی فعال است · تعویض" else "انتخاب مدل هوش مصنوعی")
+            }
+            OutlinedButton(onClick = onPickVoice, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text("افزودن صدای سیلا (انتخاب همه‌ی فایل‌ها)")
             }
             OutlinedButton(onClick = onFloating, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(if (floating) "خاموش کردن دکمه‌ی شناور" else "روشن کردن دکمه‌ی شناور")

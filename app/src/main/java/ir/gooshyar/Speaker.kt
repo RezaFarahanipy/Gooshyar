@@ -18,7 +18,10 @@ enum class Persona(val title: String, val voice: String, val pitch: Float, val s
     KHADIJAH("خدیجه", "khadijah", 1.0f, 1.0f),
     WIZARD("جادوگر پیر", "musa", 0.78f, 0.88f),
     FAIRY("پری کوچولو", "khadijah", 1.3f, 1.05f),
-    GIANT("غول چراغ", "musa", 0.65f, 0.92f)
+    GIANT("غول چراغ", "musa", 0.65f, 0.92f),
+    PARISA("پریسا ✨", "cilla:parisa", 1.0f, 1.0f),
+    CILLA_WOMAN("سیلا زن ✨", "cilla:voice1", 1.0f, 1.0f),
+    CILLA_MAN("سیلا مرد ✨", "cilla:voice2", 1.0f, 1.0f)
 }
 
 // Ezafe (the short "e" linking two words) is not written in Persian, so the voice skips it.
@@ -38,6 +41,7 @@ class Speaker(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private var tts: OfflineTts? = null
     private var loaded = ""
+    @Volatile var lastError: String? = null
     @Volatile var persona = Persona.MUSA
     @Volatile private var turn = 0
 
@@ -62,14 +66,47 @@ class Speaker(private val context: Context) {
         return OfflineTts(null, config).also { tts = it; loaded = voice }
     }
 
+    val cilla = Cilla(context)
+    /** Personas that can speak now: the Cilla ones need their files imported. */
+    fun available() = Persona.entries.filter { !it.voice.startsWith("cilla:") || cilla.has(it.voice.substringAfter(':')) }
+
     fun stop() { turn++ }
+
+    private fun player(rate: Int) = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setBufferSizeInBytes(rate / 5 * 4).build()
+
+    private fun sayCilla(text: String, voice: String, mine: Int, onStart: () -> Unit, onLevel: (Float) -> Unit) {
+        val t = player(24000)
+        try {
+            var started = false
+            cilla.speak(text, voice) { a ->
+                if (mine != turn) return@speak false
+                if (!started) { started = true; onStart(); t.play() }
+                onLevel(rms(a, 0, a.size))
+                t.write(a, 0, a.size, AudioTrack.WRITE_BLOCKING)
+                true
+            }
+            if (mine == turn && started) { t.stop(); Thread.sleep(250) }
+        } finally { t.release() }
+    }
 
     fun say(text: String, onStart: () -> Unit, onLevel: (Float) -> Unit, onEnd: () -> Unit) {
         val mine = ++turn
         worker.execute {
             var track: AudioTrack? = null
             try {
-                val who = persona
+                var who = persona
+                if (who.voice.startsWith("cilla:")) {
+                    val voice = who.voice.substringAfter(':')
+                    try {
+                        if (cilla.has(voice)) { sayCilla(text, voice, mine, onStart, onLevel); return@execute }
+                    } catch (e: Throwable) { android.util.Log.e("Gooshyar", "cilla", e); lastError = e.message }
+                    who = Persona.KHADIJAH // still answer if Cilla cannot
+                }
                 val audio = load(who.voice).generate(spoken(text), 0, who.speed)
                 if (mine == turn) {
                     val rate = audio.sampleRate
