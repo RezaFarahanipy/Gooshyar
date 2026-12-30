@@ -41,9 +41,9 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
-          if ! KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle assembleDebug > build.log 2>&1; then
+          if ! KEYSTORE_FILE="$RUNNER_TEMP/key.p12" gradle testDebugUnitTest assembleDebug > build.log 2>&1; then
             cat build.log
-            MSG=$(grep -E '^e: |error:|What went wrong' -A6 build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            MSG=$(grep -E '^e: |error:|What went wrong|FAILED|AssertionError' -A6 build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=build::$MSG"
             exit 1
           fi

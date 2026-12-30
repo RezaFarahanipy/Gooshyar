@@ -87,14 +87,16 @@ class AsrEngine(private val context: Context) {
                         handle(Native.push(session, buf, n))
                         if (heard != last) { last = heard; changedAt = total }
                         // 1.4 s without new words ends the sentence; 7 s of nothing gives up.
-                        if (heard.isNotEmpty() && total - changedAt > 22400) ended = true
+                        val quiet = total - changedAt
+                        ended = heard.isNotEmpty() && (quiet > 30400 || (ended && quiet > 14400))
                         if (heard.isEmpty() && total > 16000 * 7) ended = true
                     }
                     r.stop()
+                    handle(Native.push(session, FloatArray(8000), 8000)) // flush the last word
                 } finally {
                     handle(Native.finish(session))
                 }
-                onDone("$done".ifBlank { partial }.trim())
+                onDone(heard)
             } catch (e: Exception) {
                 onError(e.message ?: "خطا")
             } finally {

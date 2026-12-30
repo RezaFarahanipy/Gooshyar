@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.15"
+        versionName = "0.16"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -29,6 +29,7 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

@@ -59,8 +59,8 @@ class Assistant(private val c: Context) {
     private val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
     /** Short sentences that are unambiguous enough to run without asking the model. */
-    fun quick(raw: String) = isDevice(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( قوه)?( رو| را)? (روشن|خاموش)( کن)?|" +
-        "صبح بخیر|سلام|تایمر \\S+ (دقیقه|ثانیه)( بذار| بزار)?)").matches(normalize(raw))
+    fun quick(raw: String) = isDevice(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( ?قوه)?(و| رو| را)? (روشن|خاموش)( کن)?|" +
+        "صبح بخیر|سلام|تایمر .*(دقیقه|ثانیه|ساعت|ربع).*)").matches(normalize(raw))
 
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
     fun act(line: String, said: String): String {
@@ -261,18 +261,13 @@ class Assistant(private val c: Context) {
     private fun format(pattern: String) = SimpleDateFormat(pattern, ULocale("fa_IR@calendar=persian;numbers=latn")).format(Date())
 
     private fun timer(t: String): String {
-        val n = numbersIn(t).firstOrNull() ?: return ask("چند دقیقه؟") { timer("تایمر $it") }
-        val (unit, name) = when { "ساعت" in t -> 3600 to "ساعته"; "ثانیه" in t -> 1 to "ثانیه‌ای"; else -> 60 to "دقیقه‌ای" }
-        return open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, n * unit)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر $n $name گذاشتم")
+        val seconds = durationSeconds(t) ?: return ask("چند دقیقه؟") { timer("تایمر $it") }
+        return open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر ${sayDuration(seconds)} گذاشتم")
     }
 
     private fun alarm(t: String): String {
-        val n = numbersIn(t)
-        var h = n.firstOrNull() ?: return ask("چه ساعتی؟") { alarm("آلارم $it") }
-        if (listOf("عصر", "شب", "بعد از ظهر", "بعدازظهر").any { it in t } && h < 12) h += 12
-        val m = n.getOrElse(1) { 0 }
-        if (h > 23 || m > 59) return "ساعت را درست متوجه نشدم"
+        val (h, m) = clockTime(t) ?: return ask("چه ساعتی؟") { alarm("آلارم $it") }
         return open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h)
             .putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_SKIP_UI, true),
             "آلارم ساعت $h و $m دقیقه را گذاشتم")
