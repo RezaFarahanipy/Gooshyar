@@ -39,7 +39,7 @@ class AsrEngine(private val context: Context) {
         thread {
             var recorder: AudioRecord? = null
             try {
-                if (model == 0L) model = Native.load(asset("fa.tzf"), asset("silero_vad.onnx"))
+                if (model == 0L) model = Native.load(asset("asr.tzf").also { File(context.filesDir, "fa.tzf").delete() }, asset("silero_vad.onnx"))
                 check(model != 0L) { "مدل بارگذاری نشد" }
                 val session = Native.start(model)
                 check(session != 0L) { "شروع تشخیص ممکن نشد" }

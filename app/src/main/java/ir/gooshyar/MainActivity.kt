@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         if (listening) { engine.stop(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
-                Manifest.permission.CALL_PHONE, *(if (android.os.Build.VERSION.SDK_INT >= 31)
+                Manifest.permission.CALL_PHONE, Manifest.permission.READ_SMS, *(if (android.os.Build.VERSION.SDK_INT >= 31)
                     arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()), Manifest.permission.SEND_SMS))
             return
         }
@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
                 if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
                 else {
                     chat.add(0, "شما: $s")
-                    dispatch(assistant.handle(s), s, true)
+                    if (brain.ready && !assistant.expecting && !assistant.quick(s)) think(s)
+                    else dispatch(assistant.handle(s), s, true)
                 }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
@@ -81,6 +82,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
+        val price = assistant.priceQuery
+        if (price != null) {
+            assistant.priceQuery = null
+            val channel = prefs.getString("channel", "").orEmpty()
+            if (channel.isEmpty()) { reply("اول آدرس کانال قیمت را در تنظیمات بنویس"); return }
+            val mine = ++request
+            live = "دارم قیمت را می‌خوانم…"
+            kotlin.concurrent.thread {
+                val report = Weather.price(channel, price)
+                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
+            }
+            return
+        }
         val weather = assistant.weather
         if (weather != null) {
             val mine = ++request
@@ -104,7 +118,7 @@ class MainActivity : ComponentActivity() {
                     live = ""; chat.add(0, "⏱ $stats")
                     if (text.startsWith("CMD:")) {
                         val command = text.removePrefix("CMD:").trim().lineSequence().first()
-                        dispatch(assistant.handle(command, model = true), command, false)
+                        dispatch(assistant.act(command), command, false)
                     } else reply(text)
                 }
             } })
@@ -182,7 +196,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onClose = { settings = false },
                     floating = prefs.getBoolean("floating", false),
-                    onFloating = { settings = false; toggleFloating() })
+                    onFloating = { settings = false; toggleFloating() },
+                    channel = prefs.getString("channel", "").orEmpty(),
+                    onChannel = { prefs.edit().putString("channel", it.trim().substringAfterLast('/').removePrefix("@")).apply() })
             }
         }
         if (savedInstanceState == null) {

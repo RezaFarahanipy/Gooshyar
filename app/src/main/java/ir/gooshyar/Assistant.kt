@@ -56,6 +56,63 @@ class Assistant(private val c: Context) {
     /** City and day (0 today) when the last sentence asked for the weather. */
     var weather: Pair<String, Int>? = null
     var city = "تهران"
+    private val prefs get() = c.getSharedPreferences("gooshyar", 0)
+
+    /** Short sentences that are unambiguous enough to run without asking the model. */
+    fun quick(raw: String) = Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( قوه)?( رو| را)? (روشن|خاموش)( کن)?|" +
+        "صبح بخیر|سلام|تایمر \\S+ (دقیقه|ثانیه)( بذار| بزار)?)").matches(normalize(raw))
+
+    /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
+    fun act(line: String): String {
+        unknown = false; weather = null; intro = ""; fromModel = true
+        val p = line.split('|').map { normalize(it) }
+        val a = p.getOrElse(1) { "" }; val b = p.getOrElse(2) { "" }
+        val result = try {
+            when (line.substringBefore('|').trim().lowercase()) {
+                "call" -> call(a)
+                "sms" -> sms("$a که $b")
+                "read_sms" -> readSms()
+                "telegram" -> chatWith("telegram", a, b)
+                "whatsapp" -> chatWith("whatsapp", a, b)
+                "weather" -> { weather = (Weather.cities.keys.firstOrNull { it in a } ?: a.ifBlank { city }) to
+                    when (b) { "week" -> -1; "1" -> 1; "2" -> 2; else -> 0 }; "" }
+                "price" -> { priceQuery = a.ifBlank { "دلار" }; "" }
+                "navigate" -> navigate(a, b)
+                "save_home" -> { prefs.edit().putString("home", a).apply(); "آدرس خانه را ذخیره کردم" }
+                "music" -> music(a)
+                "open" -> app(a)
+                "do" -> command(a)
+                else -> { unknown = true; "این کار را هنوز بلد نیستم" }
+            }
+        } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
+        catch (e: Exception) { "نتوانستم این کار را انجام بدهم" }
+        return style(result).also { lastReply = it }
+    }
+
+    /** What to look up in the price channel, when the model asked for a price. */
+    var priceQuery: String? = null
+
+    private fun chatWith(service: String, name: String, text: String) = person(name) { who ->
+        var n = who.number.filter { it.isDigit() || it == '+' }
+        n = when { n.startsWith("+") -> n.drop(1); n.startsWith("00") -> n.drop(2); n.startsWith("0") -> "98" + n.drop(1); else -> n }
+        val url = if (service == "telegram") "tg://resolve?phone=$n&text=${Uri.encode(text)}"
+            else "https://wa.me/$n?text=${Uri.encode(text)}"
+        open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "گفتگوی ${who.name} باز شد. دکمه‌ی ارسال را بزن")
+    }
+
+    private fun navigate(place: String, app: String): String {
+        val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
+            ?: return "آدرس خانه را نمی‌دانم. بگو: آدرس خانه من فلان است" else place
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(target)))
+        val pkg = when { "بلد" in app || "balad" in app -> "ir.balad"
+            else -> "org.rajman.neshan.traffic.tehran.navigator" }
+        return try { c.startActivity(Intent(i).setPackage(pkg)); "مسیر $place را باز کردم" }
+        catch (e: Exception) { open(i, "مسیر $place را باز کردم") }
+    }
+
+    private fun music(query: String) = open(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+        .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+        .putExtra(android.app.SearchManager.QUERY, query), "دارم $query را در پخش‌کننده می‌آورم")
     /** Said before the weather report (used by the morning briefing). */
     var intro = ""
     private var fromModel = false
@@ -289,12 +346,19 @@ class Assistant(private val c: Context) {
         }
     }
 
-    // READ_SMS makes Play Protect block sideloaded installs, so the messaging app shows the inbox.
-    private fun readSms(): String = open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING),
-        "پیام‌ها را باز کردم")
+    // Only the "sms" build declares READ_SMS; the normal one opens the messaging app.
+    private fun readSms(): String {
+        if (c.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING), "پیام‌ها را باز کردم")
+        val out = mutableListOf<String>()
+        c.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body"), null, null, "date DESC")?.use {
+            while (out.size < 3 && it.moveToNext()) out.add("از ${it.getString(0) ?: "ناشناس"}: ${it.getString(1).orEmpty().take(200)}")
+        }
+        return if (out.isEmpty()) "پیامی نداری" else out.joinToString("\n")
+    }
 
     private fun app(name: String): String {
-        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
+        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "نشان" to "neshan", "بلد" to "balad", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
             "اینستاگرام" to "instagram", "اینستا" to "instagram", "یوتیوب" to "youtube", "کروم" to "chrome",
             "تنظیمات" to "settings", "گالری" to "gallery", "ماشین حساب" to "calculator", "تقویم" to "calendar")
         if (name.isBlank()) return ask("کدام برنامه؟") { app(it) }

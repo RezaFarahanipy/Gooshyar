@@ -151,16 +151,19 @@ private fun <T> Choice(title: String, options: List<Pair<T, String>>, selected: 
 fun SettingsSheet(
     initialName: String, initialCasual: Boolean, theme: ThemeChoice, hasModel: Boolean,
     onTheme: (ThemeChoice) -> Unit, onPickModel: () -> Unit, onSave: (String, Boolean) -> Unit, onClose: () -> Unit,
-    floating: Boolean, onFloating: () -> Unit
+    floating: Boolean, onFloating: () -> Unit, channel: String, onChannel: (String) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var casual by remember { mutableStateOf(initialCasual) }
+    var priceChannel by remember { mutableStateOf(channel) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             OutlinedTextField(name, { name = it }, label = { Text("اسم کوچک شما") }, singleLine = true,
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(priceChannel, { priceChannel = it; onChannel(it) }, label = { Text("کانال عمومی قیمت دلار (@...)") },
+                singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
             Choice("لحن گفتگو", listOf(true to "خودمونی", false to "اداری"), casual) { casual = it }
             Choice("ظاهر", ThemeChoice.entries.map { it to it.title }, theme, onTheme)
             OutlinedButton(onClick = onPickModel, modifier = Modifier.fillMaxWidth().height(52.dp)) {

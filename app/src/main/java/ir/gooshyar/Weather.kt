@@ -34,10 +34,18 @@ object Weather {
         if (place == null) "شهر $city را پیدا نکردم"
         else {
             val r = get("https://api.open-meteo.com/v1/forecast?latitude=${place.first}&longitude=${place.second}" +
-                "&current=temperature_2m,weather_code&timezone=auto&forecast_days=3" +
+                "&current=temperature_2m,weather_code&timezone=auto&forecast_days=7" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max")
             val d = r.getJSONObject("daily")
             fun at(key: String) = d.getJSONArray(key).optDouble(day, 0.0).roundToInt()
+            if (day < 0) {
+                val dates = d.getJSONArray("time")
+                return "هوای $city تا آخر هفته: " + (0 until dates.length()).map { i ->
+                    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(dates.getString(i))!!
+                    val name = android.icu.text.SimpleDateFormat("EEEE", android.icu.util.ULocale("fa_IR")).format(date)
+                    name to "$name ${sky(d.getJSONArray("weather_code").getInt(i))}، ${d.getJSONArray("temperature_2m_max").getDouble(i).roundToInt()} درجه"
+                }.let { list -> list.take(list.indexOfFirst { it.first == "جمعه" } + 1).joinToString(". ") { it.second } }
+            }
             val label = listOf("امروز", "فردا", "پس فردا")[day]
             val now = if (day == 0) r.getJSONObject("current").let {
                 " الان ${it.getDouble("temperature_2m").roundToInt()} درجه است." } else ""
@@ -45,4 +53,16 @@ object Weather {
                 "${at("temperature_2m_min")} درجه، احتمال بارش ${at("precipitation_probability_max")} درصد."
         }
     } catch (e: Exception) { "نتوانستم هواشناسی را بگیرم. اینترنت را بررسی کن" }
+
+    /** Latest post about [query] on a public Telegram channel's web page. */
+    fun price(channel: String, query: String): String = try {
+        val c = URL("https://t.me/s/$channel").openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        val html = c.inputStream.bufferedReader().readText()
+        val posts = Regex("tgme_widget_message_text[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL).findAll(html).map {
+            android.text.Html.fromHtml(it.groupValues[1], 0).toString().trim()
+        }.toList()
+        (posts.lastOrNull { query in it } ?: posts.lastOrNull())?.take(250)
+            ?: "در این کانال پیامی پیدا نکردم. باید کانال عمومی باشد"
+    } catch (e: Exception) { "به کانال دسترسی ندارم. اینترنت و فیلترشکن را بررسی کن" }
 }
