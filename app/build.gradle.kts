@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.14"
+        versionName = "0.15"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -31,7 +31,6 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
-    implementation(files("libs/sherpa-onnx.aar"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")

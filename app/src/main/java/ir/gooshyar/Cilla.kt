@@ -84,7 +84,7 @@ class Cilla(private val context: Context) {
 
 private val latin = mapOf("telegram" to "تلگرام", "whatsapp" to "واتساپ", "instagram" to "اینستاگرام",
     "youtube" to "یوتیوب", "google" to "گوگل", "chrome" to "کروم", "gemma" to "جما", "excel" to "اکسل", "wifi" to "وای فای")
-private val ones = listOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده", "یازده", "دوازده",
+private val ones = listOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نُه", "ده", "یازده", "دوازده",
     "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
 private val tens = listOf("", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود")
 private val hundreds = listOf("", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد")
@@ -115,7 +115,7 @@ fun sentences(text: String): List<String> {
     t = t.replace(Regex("\\d+")) { m -> m.value.toLongOrNull()?.takeIf { m.value.length < 13 }?.let(::persianNumber)
         ?: m.value.map { persianNumber(it.digitToInt().toLong()) }.joinToString(" ") }
     t = t.replace("%", " درصد ").replace("٪", " درصد ").replace('\n', '.').replace('?', '؟')
-    t = t.replace(Regex("[^\u0621-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u06C0\u200C .!؟،؛:]"), " ")
+    t = t.replace(Regex("[^\u0621-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u06C0\u064F\u200C .!؟،؛:]"), " ")
     t = t.replace(Regex("\\s+"), " ").replace(Regex(" ([.!؟،؛:])"), "$1")
     return t.split(Regex("(?<=[.!؟])")).flatMap { s -> if (s.length > 140) s.split(Regex("(?<=[،؛:])")) else listOf(s) }
         .map { it.trim() }.filter { s -> s.any { it.isLetter() } }

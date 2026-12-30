@@ -59,21 +59,33 @@ class Assistant(private val c: Context) {
     private val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
     /** Short sentences that are unambiguous enough to run without asking the model. */
-    fun quick(raw: String) = Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( قوه)?( رو| را)? (روشن|خاموش)( کن)?|" +
+    fun quick(raw: String) = isDevice(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( قوه)?( رو| را)? (روشن|خاموش)( کن)?|" +
         "صبح بخیر|سلام|تایمر \\S+ (دقیقه|ثانیه)( بذار| بزار)?)").matches(normalize(raw))
 
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
-    fun act(line: String): String {
+    fun act(line: String, said: String): String {
         unknown = false; weather = null; intro = ""; fromModel = true
         val p = line.split('|').map { normalize(it) }
         val a = p.getOrElse(1) { "" }; val b = p.getOrElse(2) { "" }
+        // the app the user named wins over the model's guess
+        var kind = line.substringBefore('|').trim().lowercase()
+        if (kind in setOf("sms", "telegram", "whatsapp", "rubika", "bale")) kind = normalize(said).let { t -> when {
+            "تلگرام" in t -> "telegram"
+            "واتساپ" in t || "واتس اپ" in t -> "whatsapp"
+            "روبیکا" in t -> "rubika"
+            Regex("(تو|توی|در) بله").containsMatchIn(t) -> "bale"
+            else -> "sms"
+        } }
         val result = try {
-            when (line.substringBefore('|').trim().lowercase()) {
+            when (kind) {
                 "call" -> call(a)
                 "sms" -> sms("$a که $b")
                 "read_sms" -> readSms()
                 "telegram" -> chatWith("telegram", a, b)
                 "whatsapp" -> chatWith("whatsapp", a, b)
+                "rubika" -> shareTo("ir.resaneh1.iptv", "روبیکا", a, b)
+                "bale" -> shareTo("ir.nasim", "بله", a, b)
+                "time" -> device("ساعت به وقت $a") ?: "ساعت این شهر را ندارم"
                 "weather" -> { weather = (Weather.cities.keys.firstOrNull { it in a } ?: a.ifBlank { city }) to
                     when (b) { "week" -> -1; "1" -> 1; "2" -> 2; else -> 0 }; "" }
                 "price" -> { priceQuery = a.ifBlank { "دلار" }; "" }
@@ -95,10 +107,14 @@ class Assistant(private val c: Context) {
     private fun chatWith(service: String, name: String, text: String) = person(name) { who ->
         var n = who.number.filter { it.isDigit() || it == '+' }
         n = when { n.startsWith("+") -> n.drop(1); n.startsWith("00") -> n.drop(2); n.startsWith("0") -> "98" + n.drop(1); else -> n }
-        val url = if (service == "telegram") "tg://resolve?phone=$n&text=${Uri.encode(text)}"
+        val url = if (service == "telegram") "https://t.me/+$n?text=${Uri.encode(text)}"
             else "https://wa.me/$n?text=${Uri.encode(text)}"
-        open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "گفتگوی ${who.name} باز شد. دکمه‌ی ارسال را بزن")
+        open(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { if (service == "telegram") setPackage("org.telegram.messenger") }, "گفتگوی ${who.name} باز شد. دکمه‌ی ارسال را بزن")
     }
+
+    // Rubika and Bale have no link to a phone number, so the text is shared and the person picks the chat.
+    private fun shareTo(pkg: String, title: String, name: String, text: String) = open(Intent(Intent.ACTION_SEND)
+        .setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text), "$title باز شد. $name را انتخاب کن")
 
     private fun navigate(place: String, app: String): String {
         val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
@@ -171,6 +187,7 @@ class Assistant(private val c: Context) {
                 return "شهرت را $n گذاشتم"
             }
         }
+        device(t)?.let { return it }
         extra(t)?.let { return it }
         return when {
             has("یادداشت", "نت بردار", "بنویس که") -> note(t)
@@ -280,8 +297,8 @@ class Assistant(private val c: Context) {
     }
 
     private fun yes(t: String): Boolean {
-        val agree = setOf("بله", "آره", "اره", "بفرست", "بفرستش", "حتما", "باشه", "اوکی", "تایید")
-        val filler = setOf("کن", "پاک", "لطفا", "دیگه", "جان", "آقا")
+        val agree = setOf("بله", "آره", "اره", "بفرست", "بفرستش", "حتما", "باشه", "اوکی", "تایید", "بگیر", "بزن")
+        val filler = setOf("کن", "پاک", "لطفا", "دیگه", "جان", "آقا", "زنگ", "تماس")
         val w = t.split(' ')
         return w.any { it in agree } && w.all { it in agree || it in filler }
     }
@@ -299,11 +316,19 @@ class Assistant(private val c: Context) {
         if (name.isBlank()) return ask("به چه کسی؟") { person(it, then) }
         val all = contacts()
         val exact = all.filter { it.name == name }
-        val found = exact.ifEmpty { all.filter { " ${it.name} ".contains(" $name ") } }
-        return when (found.size) {
-            0 -> "«$name» در مخاطبین نیست"
-            1 -> then(found[0])
-            else -> ask("کدام؟ " + found.take(4).joinToString("، ") { it.name }) { person(it, then) }
+        val strong = exact.ifEmpty { all.filter { nameScore(name, it.name) == 2 } }
+        val found = strong.ifEmpty { all.filter { nameScore(name, it.name) == 1 } }
+        return when {
+            found.isEmpty() -> "«$name» در مخاطبین نیست"
+            found.size == 1 && strong.isNotEmpty() -> then(found[0])
+            found.size == 1 -> ask("منظورت ${found[0].name} است؟") { if (yes(it)) then(found[0]) else "باشه، اسم را دقیق‌تر بگو" }
+            else -> {
+                val some = found.take(4)
+                ask("کدام؟ " + some.mapIndexed { i, c -> "${listOf("اولی", "دومی", "سومی", "چهارمی")[i]} ${c.name}" }.joinToString("، ")) { answer ->
+                    val i = listOf("اول", "دوم", "سوم", "چهارم").indexOfFirst { it in answer }
+                    if (i in some.indices) then(some[i]) else person(answer, then)
+                }
+            }
         }
     }
 
@@ -330,7 +355,7 @@ class Assistant(private val c: Context) {
             val words = rest.split(' ')
             val count = (words.size downTo 1).firstOrNull { n ->
                 val spoken = words.take(n).joinToString(" ")
-                all.any { " ${it.name} ".contains(" $spoken ") }
+                all.any { nameScore(spoken, it.name) > 0 }
             }
             if (count != null) { body = words.drop(count).joinToString(" "); rest = words.take(count).joinToString(" ") }
         }
@@ -359,7 +384,7 @@ class Assistant(private val c: Context) {
     }
 
     private fun app(name: String): String {
-        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "نشان" to "neshan", "بلد" to "balad", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
+        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "نشان" to "neshan", "روبیکا" to "resaneh1", "بله" to "ir.nasim", "ایکس" to "com.twitter", "توییتر" to "com.twitter", "تویتر" to "com.twitter", "بلد" to "balad", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
             "اینستاگرام" to "instagram", "اینستا" to "instagram", "یوتیوب" to "youtube", "کروم" to "chrome",
             "تنظیمات" to "settings", "گالری" to "gallery", "ماشین حساب" to "calculator", "تقویم" to "calendar")
         if (name.isBlank()) return ask("کدام برنامه؟") { app(it) }

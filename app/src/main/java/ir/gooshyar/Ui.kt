@@ -170,7 +170,7 @@ fun SettingsSheet(
                 Text(if (hasModel) "✅ مدل هوش مصنوعی فعال است · تعویض" else "انتخاب مدل هوش مصنوعی")
             }
             OutlinedButton(onClick = onPickVoice, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("افزودن صدای سیلا (انتخاب همه‌ی فایل‌ها)")
+                Text("افزودن فایل‌های صدا")
             }
             OutlinedButton(onClick = onFloating, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(if (floating) "خاموش کردن دکمه‌ی شناور" else "روشن کردن دکمه‌ی شناور")

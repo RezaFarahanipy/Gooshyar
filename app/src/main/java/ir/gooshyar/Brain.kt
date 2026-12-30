@@ -16,6 +16,19 @@ class Brain(private val context: Context) {
     private var turns = 0
     val ready get() = file.exists()
 
+    // Conversation memory: kept on disk, and exchanges the model did not see are told to it with the next message.
+    private val history = File(context.filesDir, "history.json")
+    private val unseen = mutableListOf<String>()
+    private fun past(): List<String> = runCatching {
+        val a = org.json.JSONArray(history.readText()); List(a.length()) { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    @Synchronized fun remember(user: String, answer: String, byModel: Boolean) {
+        val line = "کاربر: ${user.take(150)} | تو: ${answer.take(200)}"
+        history.writeText(org.json.JSONArray((past() + line).takeLast(10)).toString())
+        if (!byModel) unseen.add(line)
+    }
+
     /** Copies the picked file into app storage. [status] is called from the worker thread. */
     fun import(uri: Uri, status: (String) -> Unit) = worker.execute {
         val tmp = File(context.filesDir, "model.tmp")
@@ -55,21 +68,23 @@ class Brain(private val context: Context) {
     private fun conversation(name: String, casual: Boolean): Conversation {
         val e = engine ?: Engine(EngineConfig(modelPath = file.path, backend = Backend.CPU(),
             cacheDir = context.cacheDir.path)).also { it.initialize(); engine = it }
-        if (turns >= 8) { chat?.close(); chat = null }
+        if (turns >= 12) { chat?.close(); chat = null }
         return chat ?: e.createConversation(ConversationConfig(systemInstruction = Contents.of(
             "تو گوشیار، دستیار صوتی فارسی هستی. کاربر $name نام دارد. " +
             (if (casual) "خودمانی و صمیمی" else "رسمی و مؤدبانه") + " به فارسی و در حداکثر سه جمله‌ی کوتاه جواب بده. " +
             "تو کارها را روی گوشی انجام می‌دهی. اگر کاربر کاری یا اطلاعاتی از این فهرست می‌خواهد، حتی با جمله‌ی غیرمستقیم، " +
             "فقط یک خط بنویس:\n" +
-            "CMD: call|نام مخاطب\nCMD: sms|نام|متن\nCMD: read_sms\nCMD: telegram|نام|متن\nCMD: whatsapp|نام|متن\n" +
+            "CMD: call|نام مخاطب\nCMD: sms|نام|متن\nCMD: read_sms\nCMD: telegram|نام|متن\nCMD: rubika|نام|متن\nCMD: bale|نام|متن\nCMD: time|شهر\nCMD: whatsapp|نام|متن\n" +
             "CMD: weather|شهر یا خالی|0 امروز، 1 فردا، 2 پس‌فردا، week تا آخر هفته\nCMD: price|دلار یا طلا\n" +
-            "CMD: navigate|مقصد یا خانه|نشان یا بلد\nCMD: save_home|آدرس\nCMD: music|نام آهنگ یا خواننده\n" +
+            "پیام یا اس‌ام‌اس بدون نام برنامه یعنی sms. " + "CMD: navigate|مقصد یا خانه|نشان یا بلد\nCMD: save_home|آدرس\nCMD: music|نام آهنگ یا خواننده\n" +
             "CMD: open|نام برنامه\n" +
             "برای بقیه CMD: do|فرمان کوتاه، یکی از: تایمر 10 دقیقه، بیدارم کن ساعت 7 و 30، چراغ قوه روشن، " +
             "یادداشت کن متن، یادداشت ها رو بخون، به لیست خرید اضافه کن چیز، صدا رو زیاد کن، صدا رو کم کن، " +
             "بلوتوث روشن کن، وای فای، عکس بگیر، ببند، ساعت چنده، امروز چندمه، باتری\n" +
             "نمونه: «تا آخر هفته هوای تهران چطوره» => CMD: weather|تهران|week\n" +
-            "اگر کاری جز این‌ها خواست بگو نمی‌توانی و ادعا نکن انجام داده‌ای.")))
+            "اگر کاری جز این‌ها خواست بگو نمی‌توانی. بدون خط CMD هرگز نگو کاری انجام شد.\n" +
+            "این گفتگوی ادامه‌دار است؛ حرف‌های قبلی را به یاد داشته باش و طبیعی صحبت کن." +
+            synchronized(this) { unseen.clear(); past().joinToString("\n", "\nگفتگوهای قبلی:\n") })))
             .also { chat = it; turns = 0 }
     }
 
@@ -80,11 +95,12 @@ class Brain(private val context: Context) {
             val latch = java.util.concurrent.CountDownLatch(1)
             val start = System.currentTimeMillis()
             var first = 0L; var chunks = 0; var error: Throwable? = null
-            c.sendMessageAsync(text, object : MessageCallback {
+            val context = synchronized(this) { unseen.takeLast(4).joinToString("\n").also { unseen.clear() } }
+            c.sendMessageAsync(if (context.isEmpty()) text else "(پیش از این:\n$context)\n$text", object : MessageCallback {
                 override fun onMessage(message: Message) {
                     if (first == 0L) first = System.currentTimeMillis()
                     chunks++
-                    out.append(message.toString()); onPartial(out.toString())
+                    out.append(message.toString()); onPartial(out.toString().replace("*", "").trimStart())
                 }
                 override fun onDone() = latch.countDown()
                 override fun onError(throwable: Throwable) { error = throwable; latch.countDown() }

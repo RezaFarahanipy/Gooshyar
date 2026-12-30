@@ -40,10 +40,11 @@ class MainActivity : ComponentActivity() {
     private val speaker by lazy { Speaker(applicationContext) }
     private val assistant by lazy { Assistant(this) }
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
-    private var persona by mutableStateOf(Persona.MUSA)
+    private var persona by mutableStateOf(Persona.PARISA)
     private var resumed = false
     private val brain by lazy { Brain(applicationContext) }
     private var request = 0
+    private var said = ""
     private var personas by mutableStateOf(listOf<Persona>())
     private val voicePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
                 else {
                     chat.add(0, "شما: $s")
+                    said = s
                     if (brain.ready && !assistant.expecting && !assistant.quick(s)) think(s)
                     else dispatch(assistant.handle(s), s, true)
                 }
@@ -121,20 +123,40 @@ class MainActivity : ComponentActivity() {
     private fun think(question: String) {
         val mine = ++request
         live = "دارم فکر می‌کنم…"
+        val voice = if (muted) null else speaker.begin()
+        var upTo = 0
+        val started: () -> Unit = { runOnUiThread { if (!listening && mine == request) mode = Mode.SPEAKING } }
+        val loud: (Float) -> Unit = { v -> runOnUiThread { if (!listening) level = v } }
         brain.ask(question, assistant.name, assistant.casual,
-            onPartial = { s -> runOnUiThread { if (mine == request && !"CMD:".startsWith(s.trim().take(4))) live = s } },
+            onPartial = { s -> runOnUiThread {
+                if (mine == request && !"CMD:".startsWith(s.take(4))) {
+                    live = s
+                    // read each sentence as soon as it is written
+                    val end = s.indexOfLast { it in ".!؟?\n" } + 1
+                    if (voice != null && end > upTo) { speaker.speak(voice, s.substring(upTo, end), started, loud); upTo = end }
+                }
+            } },
             onDone = { text, stats -> runOnUiThread {
                 if (mine == request) {
-                    live = ""; chat.add(0, "⏱ $stats")
+                    live = ""
                     if (text.startsWith("CMD:")) {
                         val command = text.removePrefix("CMD:").trim().lineSequence().first()
-                        dispatch(assistant.act(command), command, false)
-                    } else reply(text)
+                        dispatch(assistant.act(command, question), command, false)
+                    } else {
+                        brain.remember(question, text, true); said = ""
+                        chat.add(0, text)
+                        if (voice == null) { mode = Mode.IDLE; followUp() } else {
+                            if (text.length > upTo) speaker.speak(voice, text.substring(upTo), started, loud)
+                            speaker.finish { runOnUiThread { if (!listening && mine == request) { mode = Mode.IDLE; level = 0f; followUp() } } }
+                        }
+                    }
                 }
             } })
     }
 
     private fun reply(text: String) {
+        if (said.isNotEmpty()) { brain.remember(said, text, false); said = "" }
+        if (personas.isEmpty()) chat.add(0, "برای شنیدن صدا، فایل‌های سیلا را از تنظیمات اضافه کن")
         chat.add(0, text)
         if (muted) { mode = Mode.IDLE; followUp(); return }
         speaker.say(text,
@@ -176,9 +198,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.MUSA
+        persona = Persona.entries.firstOrNull { it.name == prefs.getString("persona", null) } ?: Persona.PARISA
         speaker.persona = persona
         personas = speaker.available()
+        java.io.File(filesDir, "voice").deleteRecursively() // voices of older versions
         assistant.name = prefs.getString("name", "رضا") ?: "رضا"
         assistant.casual = prefs.getBoolean("casual", true)
         assistant.city = prefs.getString("city", "تهران") ?: "تهران"
