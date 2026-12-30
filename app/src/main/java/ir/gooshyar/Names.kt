@@ -28,6 +28,10 @@ private fun distance(a: String, b: String): Int {
     return row[b.length]
 }
 
+/** Drops emoji and invisible direction marks that phone books often carry. */
+fun cleanName(name: String): String = normalize(name).filter { it.isLetterOrDigit() || it == ' ' }
+    .replace(Regex("\\s+"), " ").trim()
+
 /** 2 = every spoken word is in the name, 1 = every word sounds like one in the name, 0 = no match. */
 fun nameScore(spoken: String, name: String): Int {
     val said = plain(spoken).split(' ').filter { it.isNotBlank() }
@@ -36,6 +40,6 @@ fun nameScore(spoken: String, name: String): Int {
     if (said.all { it in saved } || plain(name).replace(" ", "") == plain(spoken).replace(" ", "")) return 2
     return if (said.all { a -> saved.any { b ->
             val x = skeleton(a); val y = skeleton(b)
-            a == b || (x.length >= 2 && x == y) || (a.length >= 4 && distance(a, b) <= 1)
+            a == b || (a.length >= 4 && b.startsWith(a)) || (x.length >= 3 && y.startsWith(x)) || (x.length >= 2 && x == y) || (a.length >= 4 && distance(a, b) <= 1)
         } }) 1 else 0
 }

@@ -307,20 +307,36 @@ class Assistant(private val c: Context) {
         need(android.Manifest.permission.READ_CONTACTS)
         val out = mutableListOf<Contact>()
         c.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
-            while (it.moveToNext()) out.add(Contact(normalize(it.getString(0) ?: continue), it.getString(1) ?: continue))
+            while (it.moveToNext()) out.add(Contact(cleanName(it.getString(0) ?: continue), it.getString(1) ?: continue))
         }
         return out.distinctBy { it.name }
     }
 
+    /** A spoken name that matched nobody; the screen then opens the contact picker. */
+    var pickFor: String? = null
+
+    fun learn(spoken: String, uri: Uri): String = c.contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
+        if (!it.moveToFirst()) null else {
+            val who = cleanName(it.getString(0).orEmpty())
+            prefs.edit().putString("alias_$spoken", "$who|${it.getString(1)}").apply()
+            "از این به بعد «$spoken» یعنی $who. دوباره بگو تا انجامش بدهم"
+        }
+    } ?: "مخاطبی انتخاب نشد"
+
     /** Finds one person for the spoken name, asking when several match. */
     private fun person(name: String, then: (Contact) -> String): String {
         if (name.isBlank()) return ask("به چه کسی؟") { person(it, then) }
+        // a person picked by hand for this spoken name wins
+        prefs.getString("alias_$name", null)?.let { return then(Contact(it.substringBefore('|'), it.substringAfter('|'))) }
         val all = contacts()
         val exact = all.filter { it.name == name }
         val strong = exact.ifEmpty { all.filter { nameScore(name, it.name) == 2 } }
         val found = strong.ifEmpty { all.filter { nameScore(name, it.name) == 1 } }
         return when {
-            found.isEmpty() -> "«$name» در مخاطبین نیست"
+            found.isEmpty() -> {
+                pickFor = name
+                "«$name» را بین ${all.size} مخاطب پیدا نکردم. یک بار خودت انتخابش کن تا یادم بماند"
+            }
             found.size == 1 && strong.isNotEmpty() -> then(found[0])
             found.size == 1 -> ask("منظورت ${found[0].name} است؟") { if (yes(it)) then(found[0]) else "باشه، اسم را دقیق‌تر بگو" }
             else -> {

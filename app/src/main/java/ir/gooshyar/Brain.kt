@@ -105,7 +105,20 @@ class Brain(private val context: Context) {
                 override fun onDone() = latch.countDown()
                 override fun onError(throwable: Throwable) { error = throwable; latch.countDown() }
             })
-            latch.await()
+            busy = true
+            // give up if nothing starts within 90 s, or the whole answer takes more than 3 minutes
+            var finished = false
+            while (!finished) {
+                finished = latch.await(1, java.util.concurrent.TimeUnit.SECONDS)
+                val spent = System.currentTimeMillis() - start
+                if (!finished && ((first == 0L && spent > 90_000) || spent > 180_000)) {
+                    runCatching { c.cancelProcess() }
+                    chat = null
+                    runCatching { c.close() }
+                    error("مدل در زمان مناسب جواب نداد")
+                }
+            }
+            busy = false
             error?.let { throw it }
             turns++
             val wait = (first - start) / 1000.0
@@ -113,9 +126,14 @@ class Brain(private val context: Context) {
             onDone(out.toString().replace("*", "").trim(),
                 "شروع پاسخ: %.1f ثانیه، سرعت: حدود %.1f توکن در ثانیه".format(wait, speed))
         } catch (e: Throwable) {
-            onDone("مدل نتوانست جواب بدهد", e.message.orEmpty().take(200))
+            busy = false
+            onDone("", e.message.orEmpty().take(200))
         }
     }
+
+    /** Stops an answer that is no longer wanted. */
+    fun cancel() { if (busy) runCatching { chat?.cancelProcess() } }
+    @Volatile private var busy = false
 
     private fun release() {
         chat?.close(); chat = null

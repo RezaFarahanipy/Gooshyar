@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         }
         speaker.stop()
         request++
+        brain.cancel()
         listening = true
         live = ""
         mode = Mode.LISTENING
@@ -99,7 +100,20 @@ class MainActivity : ComponentActivity() {
             onLevel = { v -> runOnUiThread { level = v } })
     }
 
+    private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val name = picking
+        val uri = result.data?.data
+        if (name != null && uri != null) reply(assistant.learn(name, uri))
+        picking = null
+    }
+    private var picking: String? = null
+
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
+        assistant.pickFor?.let {
+            assistant.pickFor = null
+            picking = it
+            contactPicker.launch(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+        }
         assistant.needed?.let {
             assistant.needed = null
             mode = Mode.IDLE
@@ -151,6 +165,10 @@ class MainActivity : ComponentActivity() {
             onDone = { text, stats -> runOnUiThread {
                 if (mine == request) {
                     live = ""
+                    if (text.isEmpty()) {
+                        chat.add(0, "مدل جواب نداد: $stats")
+                        dispatch(assistant.handle(question), question, false)
+                    } else
                     if (text.startsWith("CMD:")) {
                         val command = text.removePrefix("CMD:").trim().lineSequence().first()
                         dispatch(assistant.act(command, question), command, false)
@@ -263,5 +281,5 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() { engine.stop(); super.onStop() }
-    override fun onDestroy() { brain.close(); speaker.stop(); super.onDestroy() }
+    override fun onDestroy() { brain.cancel(); brain.close(); speaker.stop(); super.onDestroy() }
 }

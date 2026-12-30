@@ -5,7 +5,8 @@ import android.content.Context
 import android.media.*
 import org.json.JSONArray
 import java.io.File
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object Native {
     init { System.loadLibrary("gooshyar") }
@@ -17,7 +18,8 @@ object Native {
 
 class AsrEngine(private val context: Context) {
     private var model = 0L
-    @Volatile private var running = false
+    private var current = AtomicBoolean(false)
+    private val worker = Executors.newSingleThreadExecutor()
 
     private fun asset(name: String): String {
         val out = File(context.filesDir, name)
@@ -29,14 +31,15 @@ class AsrEngine(private val context: Context) {
         return out.path
     }
 
-    fun stop() { running = false }
+    fun stop() { current.set(false) }
 
     /** Callbacks come from the recording thread. */
     @SuppressLint("MissingPermission")
     fun listen(onText: (String) -> Unit, onDone: (String) -> Unit, onError: (String) -> Unit, onLevel: (Float) -> Unit) {
-        if (running) return
-        running = true
-        thread {
+        current.set(false)
+        val running = AtomicBoolean(true)
+        current = running
+        worker.execute {
             var recorder: AudioRecord? = null
             try {
                 if (model == 0L) model = Native.load(asset("asr.tzf").also { File(context.filesDir, "fa.tzf").delete() }, asset("silero_vad.onnx"))
@@ -75,12 +78,14 @@ class AsrEngine(private val context: Context) {
                     val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
                         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(min, 64000))
                     recorder = r
+                    check(r.state == AudioRecord.STATE_INITIALIZED) { "میکروفون در دسترس نیست" }
                     r.startRecording()
+                    check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "میکروفون دست برنامه‌ی دیگری است" }
                     val buf = FloatArray(1600)
                     var total = 0
                     var last = ""
                     var changedAt = 0
-                    while (running && !ended && total < 16000 * 30) {
+                    while (running.get() && !ended && total < 16000 * 30) {
                         val n = r.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING)
                         check(n >= 0) { "خطای میکروفون" }
                         total += n
@@ -102,7 +107,7 @@ class AsrEngine(private val context: Context) {
                 onError(e.message ?: "خطا")
             } finally {
                 recorder?.release()
-                running = false
+                running.set(false)
             }
         }
     }
