@@ -321,9 +321,10 @@ class Assistant(private val c: Context) {
     }
 
     private fun sms(t: String): String {
-        var rest = t.split(' ').filterNot { it in setOf("پیام", "پیامک", "اس", "ام", "بده", "بفرست", "بزن", "به", "برای", "لطفا", "یه") }.joinToString(" ")
+        var rest = t.substringBefore(" که ").split(' ').filterNot { it in setOf("پیام", "پیامک", "اس", "ام", "بده", "بفرست", "بزن", "به", "برای", "لطفا", "یه") }.joinToString(" ")
+        val after = if (" که " in t) t.substringAfter(" که ") else ""
         var body = ""
-        if (" که " in rest) { body = rest.substringAfter(" که "); rest = rest.substringBefore(" که ") }
+        if (" که " in t) body = after
         else {
             val all = contacts()
             val words = rest.split(' ')
