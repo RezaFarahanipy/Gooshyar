@@ -27,6 +27,9 @@ jobs:
         run: |
           git clone -q https://github.com/gradium-ai/xn-ptts
           cd xn-ptts && git checkout -q c128eb542ee484ce658b3bc1f4e98ede4d23849f
+          # Cilla carries one tensor this runtime does not know; its ready-made voices do not need it loaded.
+          sed -i 's/name.contains("flow.w_s_t")$/name.contains("flow.w_s_t") || name == "flow_lm.bos_before_voice"/' ptts/src/loader.rs
+          grep -q bos_before_voice ptts/src/loader.rs
           rustup target add aarch64-linux-android
           cargo install cargo-ndk --locked
           unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
