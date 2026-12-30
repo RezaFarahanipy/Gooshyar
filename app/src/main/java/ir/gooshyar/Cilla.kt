@@ -27,7 +27,7 @@ class Result : Structure() {
 
 class Cilla(private val context: Context) {
     private val dir = File(context.filesDir, "cilla")
-    private val lib by lazy { Native.load("ptts_ffi", Ptts::class.java) }
+    private val lib by lazy { com.sun.jna.Native.load("ptts_ffi", Ptts::class.java) }
     private var handle: Pointer? = null
 
     fun has(voice: String) = listOf("config.json", "tokenizer.json", "model.safetensors", "voices/$voice.safetensors")
