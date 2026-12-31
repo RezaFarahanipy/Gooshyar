@@ -40,7 +40,7 @@ fun parseCommand(t: String): Command? {
 /** Split independent actions, but keep number phrases such as "بیست و پنج" intact. */
 fun splitCommandSequence(input: String): List<String> {
     val text = normalize(input)
-    val boundary = Regex("""\s+(?:بعدش|سپس|بعد از اون|و بعد|همچنین)\s+|\s+و\s+(?=(?:فردا|پس فردا|امروز|الان|همین الان|ساعت|آلارم|بیدار|یادم|یادآوری|به |با |قیمت|نرخ|دلار|طلا|سکه|هوا|هوای|آب و هوا|پیام|زنگ|تماس|یادداشت|تایمر|چراغ|تلگرام|واتساپ|روبیکا|بلوتوث|وای ?فای))""")
+    val boundary = Regex("""\s+(?:بعدش|سپس|بعد از اون|و بعد|همچنین)\s+|(?<!آب)\s+و\s+(?=(?:فردا|پس فردا|امروز|الان|همین الان|ساعت|آلارم|بیدار|یادم|یادآوری|به |با |قیمت|نرخ|دلار|طلا|سکه|هوا|هوای|آب و هوا|پیام|زنگ|تماس|یادداشت|تایمر|چراغ|تلگرام|واتساپ|روبیکا|بلوتوث|وای ?فای))""")
     return boundary.split(text).map { it.trim() }.filter { it.length > 1 }
 }
 
