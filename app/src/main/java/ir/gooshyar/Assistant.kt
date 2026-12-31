@@ -211,7 +211,7 @@ class Assistant(private val c: Context) {
         if (!resume) { sequenceLookups.clear(); sequenceReplies.clear() }
         for ((index, step) in steps.withIndex()) {
             unknown = false; weather = null; priceQuery = null; webQuery = null
-            val answer = try { command(step) }
+            val answer = try { command(step, splitSequence = false) }
             catch (e: NeedsPermission) {
                 needed = e.permissions
                 retry = { runSequence(steps.drop(index), resume = true) }
@@ -228,9 +228,11 @@ class Assistant(private val c: Context) {
         return sequenceReplies.joinToString("؛ ")
     }
 
-    private fun command(t: String): String {
-        val steps = splitCommandSequence(t)
-        if (steps.size > 1) return runSequence(steps)
+    private fun command(t: String, splitSequence: Boolean = true): String {
+        if (splitSequence) {
+            val steps = splitCommandSequence(t)
+            if (steps.size > 1) return runSequence(steps)
+        }
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
         Regex("^در تلگرام به (.+?) پیام بده که (.+)$").find(t)?.let {
