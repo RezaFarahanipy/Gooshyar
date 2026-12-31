@@ -87,7 +87,7 @@ class Brain(private val context: Context) {
             runCatching { org.json.JSONArray(File(context.filesDir, "facts.json").readText()).let { a ->
                 List(a.length()) { a.getString(it) }.joinToString("، ", "\nدرباره کاربر: ") } }.getOrDefault("") +
             "\nبرای یادآوری و کارها: CMD: do|فردا ساعت 10 یادم بنداز متن، CMD: do|کارهای امروز" +
-            synchronized(this) { unseen.clear(); past().joinToString("\n", "\nگفتگوهای قبلی:\n") })))
+            synchronized(this) { past().joinToString("\n", "\nگفتگوهای قبلی:\n") })))
             .also { chat = it; turns = 0 }
     }
 
