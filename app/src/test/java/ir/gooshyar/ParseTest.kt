@@ -15,6 +15,15 @@ class ParseTest {
         assertEquals("alarm", p("ساعت ۵ بیدارم کن")?.kind)
     }
 
+    @Test fun multiCommandSequences() {
+        assertEquals(listOf("فردا یادم بنداز خرید کنم", "ساعت ۲۲ و ۱۰ دقیقه آلارم بذار"),
+            splitCommandSequence("فردا یادم بنداز خرید کنم و ساعت ۲۲ و ۱۰ دقیقه آلارم بذار"))
+        assertEquals(listOf("هوای تهران رو بگو", "قیمت دلار رو هم بگو"),
+            splitCommandSequence("هوای تهران رو بگو و قیمت دلار رو هم بگو"))
+        assertEquals(listOf("تایمر بیست و پنج دقیقه", "چراغ قوه رو روشن کن"),
+            splitCommandSequence("تایمر بیست و پنج دقیقه بعدش چراغ قوه رو روشن کن"))
+    }
+
     @Test fun calls() {
         for (s in listOf("با خانومی تماس بگیر", "به خانومی زنگ بزن", "خانومی رو بگیر", "یه زنگ به خانومی بزن", "با خانومی تماس برقرار کن", "میخوام با خانومی صحبت کنم"))
             assertEquals(s, listOf("خانومی"), p(s)?.words)

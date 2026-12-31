@@ -120,6 +120,28 @@ class MainActivity : ComponentActivity() {
             permissions.launch(arrayOf(*it))
             return
         }
+        val queuedLookups = assistant.takeSequenceLookups()
+        if (queuedLookups.isNotEmpty()) {
+            val mine = ++request
+            live = "دارم اطلاعات را می‌گیرم…"
+            kotlin.concurrent.thread {
+                val reports = mutableListOf<String>()
+                if (answer.isNotBlank()) reports.add(answer)
+                for (lookup in queuedLookups) {
+                    reports.add(when (lookup.kind) {
+                        "weather" -> Weather.report(lookup.query, lookup.day)
+                        "price" -> {
+                            val channel = prefs.getString("channel", "").orEmpty()
+                            if (channel.isBlank()) "برای قیمت، کانال تلگرام را در تنظیمات وارد کن"
+                            else Weather.price(channel, lookup.query)
+                        }
+                        else -> "این بخش را اجرا نکردم"
+                    })
+                }
+                runOnUiThread { if (mine == request) { live = ""; reply(reports.joinToString("\n")) } }
+            }
+            return
+        }
         val price = assistant.priceQuery
         if (price != null) {
             assistant.priceQuery = null

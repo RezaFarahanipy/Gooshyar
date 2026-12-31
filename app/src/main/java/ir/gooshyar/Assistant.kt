@@ -55,6 +55,8 @@ internal data class Contact(
     val title: String = ""
 )
 
+internal data class AssistantLookup(val kind: String, val query: String, val day: Int = 0)
+
 class Assistant(private val c: Context) {
     internal val context get() = c
     internal fun audio() = c.getSystemService(AudioManager::class.java)
@@ -74,7 +76,10 @@ class Assistant(private val c: Context) {
 
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
     fun act(line: String, said: String): String {
-        unknown = false; weather = null; intro = ""; fromModel = true
+        unknown = false; weather = null; priceQuery = null; sequenceLookups.clear(); intro = ""; fromModel = true
+        if (line.substringBefore('|').trim().equals("plan", true)) {
+            return runSequence(line.substringAfter('|').split(';').map { it.trim() }.filter { it.isNotEmpty() }).also { lastReply = it }
+        }
 
         // Prefer a deterministic interpretation of the original utterance whenever a
         // built-in capability can handle it. The model's CMD is a fallback, not authority.
@@ -122,6 +127,8 @@ class Assistant(private val c: Context) {
 
     /** What to look up in the price channel, when the model asked for a price. */
     var priceQuery: String? = null
+    private val sequenceLookups = mutableListOf<AssistantLookup>()
+    internal fun takeSequenceLookups(): List<AssistantLookup> = sequenceLookups.toList().also { sequenceLookups.clear() }
 
     private fun navigate(place: String, app: String): String {
         val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
@@ -167,7 +174,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
+    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; priceQuery = null; sequenceLookups.clear(); intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String { val before = pending; val model = fromModel; return try {
         val t = normalize(raw)
@@ -182,9 +189,30 @@ class Assistant(private val c: Context) {
     catch (e: SecurityException) { "مجوز این کار داده نشده است" }
     catch (e: Exception) { "نتوانستم این کار را انجام بدهم" } }
 
+    private fun runSequence(steps: List<String>): String {
+        sequenceLookups.clear()
+        val replies = mutableListOf<String>()
+        for (step in steps) {
+            unknown = false; weather = null; priceQuery = null
+            val answer = command(step)
+            weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
+            priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
+            if (answer.isNotBlank()) replies.add(answer)
+            if (expecting) break
+        }
+        unknown = false
+        return replies.joinToString("؛ ")
+    }
+
     private fun command(t: String): String {
+        val steps = splitCommandSequence(t)
+        if (steps.size > 1) return runSequence(steps)
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
+        if (has("قیمت دلار", "نرخ دلار", "دلار چند", "قیمت طلا", "نرخ طلا", "قیمت سکه", "قیمت ارز")) {
+            priceQuery = when { "طلا" in t -> "طلا"; "سکه" in t -> "سکه"; else -> "دلار" }
+            return ""
+        }
         if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
         if (t.split(' ').any { it in setOf("هوا", "هوای", "هواشناسی", "هواش", "دما", "دمای", "بارون", "باران", "بارندگی") } &&
             listOf("پیام", "یادداشت").none { it in t }) return askWeather(t)

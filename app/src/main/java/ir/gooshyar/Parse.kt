@@ -18,6 +18,8 @@ fun parseCommand(t: String): Command? {
     val timed = has("دقیقه", "ثانیه", "ربع", "ساعت")
     val relative = "دیگه" in w || "بعد" in w && !has("بعد از ظهر")
     val wake = has("آلارم", "بیدارم", "بیدار کن", "زنگ ساعت", "کوک")
+    // An explicit clock time belongs to an alarm, not a relative-duration timer.
+    if (wake && has("ساعت") && !has("تایمر")) return Command("alarm")
     if ("پیام" !in t && ("تایمر" in w || timed && relative && (wake || has("زنگ", "خبرم"))))
         return Command("timer")
     if (wake && "پیام" !in t && !has("آلارم ها", "آلارم هام")) return Command("alarm")
@@ -33,6 +35,13 @@ fun parseCommand(t: String): Command? {
     }
     if (callVerb.containsMatchIn(t) && !has("عکس", "فیلم", "اسکرین")) return Command("call", words = w.filterNot { it in callWords })
     return null
+}
+
+/** Split independent actions, but keep number phrases such as "بیست و پنج" intact. */
+fun splitCommandSequence(input: String): List<String> {
+    val text = normalize(input)
+    val boundary = Regex("""\s+(?:بعدش|سپس|بعد از اون|و بعد|همچنین)\s+|\s+و\s+(?=(?:فردا|پس فردا|امروز|الان|همین الان|ساعت|آلارم|بیدار|یادم|یادآوری|به |با |قیمت|نرخ|دلار|طلا|سکه|هوا|هوای|آب و هوا|پیام|زنگ|تماس|یادداشت|تایمر|چراغ|تلگرام|واتساپ|روبیکا|بلوتوث|وای ?فای))""")
+    return boundary.split(text).map { it.trim() }.filter { it.length > 1 }
 }
 
 /** Finds the person inside a message command: the longest run of words that [known] accepts, and the text after it. */
