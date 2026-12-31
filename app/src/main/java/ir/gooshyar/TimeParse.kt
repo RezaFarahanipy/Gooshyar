@@ -31,7 +31,7 @@ fun clockTime(text: String): Pair<Int, Int>? {
     var m: Int
     // Numeric 24-hour clocks: 22 and 10 minutes, or 22:10.
     val numericText = text.substringAfter("ساعت", text)
-    val numeric = Regex("""(?:^|\s)([0-9]{1,2})(?:\s*(?:و|:)\s*([0-9]{1,2})\s*(?:دقیقه)?)?""").find(numericText)
+    val numeric = Regex("""(?:^|\s)([0-9]{1,2})(?:(?:\s*(?:و|:)\s*|\s+)([0-9]{1,2})\s*(?:دقیقه)?)?""").find(numericText)
     if (numeric != null) {
         h = numeric.groupValues[1].toIntOrNull() ?: return null
         m = numeric.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
