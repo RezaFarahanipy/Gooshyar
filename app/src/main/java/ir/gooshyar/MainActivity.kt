@@ -173,11 +173,18 @@ class MainActivity : ComponentActivity() {
                         val command = text.removePrefix("CMD:").trim().lineSequence().first()
                         dispatch(assistant.act(command, question), command, false)
                     } else {
-                        brain.remember(question, text, true); said = ""
+                        // If the model replies in prose instead of a command, retry deterministic parsing.
+                        val fallback = assistant.handle(question)
+                        if (!assistant.unknown) {
+                            said = question
+                            dispatch(fallback, question, false)
+                        } else {
+                            brain.remember(question, text, true); said = ""
                         chat.add(0, text)
                         if (voice == null) { mode = Mode.IDLE; followUp() } else {
                             if (text.length > upTo) speaker.speak(voice, text.substring(upTo), started, loud)
                             speaker.finish { runOnUiThread { if (!listening && mine == request) { mode = Mode.IDLE; level = 0f; followUp() } } }
+                        }
                         }
                     }
                 }
