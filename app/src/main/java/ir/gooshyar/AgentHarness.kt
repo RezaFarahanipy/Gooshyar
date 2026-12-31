@@ -68,6 +68,9 @@ object AgentHarness {
                 "send_sms" -> "به ${value("name")} پیام بده که ${value("message")}"
                 "send_telegram" -> "در تلگرام به ${value("name")} پیام بده که ${value("message")}"
                 "send_whatsapp" -> "در واتساپ به ${value("name")} پیام بده که ${value("message")}"
+                "send_rubika" -> "در روبیکا به ${value("name")} پیام بده که ${value("message")}"
+                "send_bale" -> "در بله به ${value("name")} پیام بده که ${value("message")}"
+                "read_sms" -> "پیامک های جدید رو بخون"
                 else -> null
             }
             "navigation" -> "مسیر ${value("destination")} با ${value("app", "نشان")}"
