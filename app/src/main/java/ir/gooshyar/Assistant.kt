@@ -245,6 +245,11 @@ class Assistant(private val c: Context) {
                 .getOrElse { "نتوانستم جست‌وجوی آهنگ را باز کنم." }
         }
         if (t.startsWith("جستجو کن ")) { webQuery = t.removePrefix("جستجو کن ").trim(); return "" }
+        if (has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار")) {
+            val query = t.replace(Regex("^(پخش )?(آهنگ|موزیک)"), "")
+                .replace(Regex("(رو )?(پخش کن|پخش|بذار|بزار)$"), "").trim()
+            return music(query)
+        }
         if (has("قیمت دلار", "نرخ دلار", "دلار چند", "قیمت طلا", "نرخ طلا", "قیمت سکه", "قیمت ارز")) {
             priceQuery = when { "طلا" in t -> "طلا"; "سکه" in t -> "سکه"; else -> "دلار" }
             return ""
