@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null) brain.import(uri) { s -> runOnUiThread { live = s } }
     }
     private var settings by mutableStateOf(false)
+    private var modelClarificationPending = false
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -92,7 +93,8 @@ class MainActivity : ComponentActivity() {
                 else {
                     chat.add(0, "شما: $s")
                     said = s
-                    if (brain.ready && !assistant.expecting && !assistant.quick(s)) think(s)
+                    if (brain.ready && !assistant.expecting) think(s)
+                    else if (modelClarificationPending && brain.ready) { modelClarificationPending = false; think(s) }
                     else dispatch(assistant.handle(s), s, true)
                 }
             } },
@@ -107,6 +109,15 @@ class MainActivity : ComponentActivity() {
         picking = null
     }
     private var picking: String? = null
+
+    private fun priceChannel(asset: String): String {
+        val key = when {
+            asset.contains("طلا", true) || asset.equals("gold", true) -> "channel_gold"
+            asset.contains("سکه", true) || asset.equals("coin", true) -> "channel_coin"
+            else -> "channel_dollar"
+        }
+        return prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: prefs.getString("channel", "").orEmpty()
+    }
 
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
         assistant.pickFor?.let {
@@ -131,10 +142,11 @@ class MainActivity : ComponentActivity() {
                     reports.add(when (lookup.kind) {
                         "weather" -> Weather.report(lookup.query, lookup.day)
                         "price" -> {
-                            val channel = prefs.getString("channel", "").orEmpty()
-                            if (channel.isBlank()) "برای قیمت، کانال تلگرام را در تنظیمات وارد کن"
+                            val channel = priceChannel(lookup.query)
+                            if (channel.isBlank()) "برای این مورد، منبع تلگرام را در تنظیمات وارد کن"
                             else Weather.price(channel, lookup.query)
                         }
+                        "search" -> WebSearchAgent.summary(lookup.query)
                         else -> "این بخش را اجرا نکردم"
                     })
                 }
@@ -145,12 +157,23 @@ class MainActivity : ComponentActivity() {
         val price = assistant.priceQuery
         if (price != null) {
             assistant.priceQuery = null
-            val channel = prefs.getString("channel", "").orEmpty()
-            if (channel.isEmpty()) { reply("اول آدرس کانال قیمت را در تنظیمات بنویس"); return }
+            val channel = priceChannel(price)
+            if (channel.isEmpty()) { reply("اول آدرس کانال مربوط به این قیمت را در تنظیمات بنویس"); return }
             val mine = ++request
             live = "دارم قیمت را می‌خوانم…"
             kotlin.concurrent.thread {
                 val report = Weather.price(channel, price)
+                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
+            }
+            return
+        }
+        val search = assistant.webQuery
+        if (search != null) {
+            assistant.webQuery = null
+            val mine = ++request
+            live = "دارم نتیجه‌های جست‌وجو را می‌خوانم…"
+            kotlin.concurrent.thread {
+                val report = WebSearchAgent.summary(search)
                 runOnUiThread { if (mine == request) { live = ""; reply(report) } }
             }
             return
@@ -170,45 +193,51 @@ class MainActivity : ComponentActivity() {
 
     private fun think(question: String) {
         val mine = ++request
-        live = "دارم فکر می‌کنم…"
-        val voice = if (muted) null else speaker.begin()
-        var upTo = 0
-        val started: () -> Unit = { runOnUiThread { if (!listening && mine == request) mode = Mode.SPEAKING } }
-        val loud: (Float) -> Unit = { v -> runOnUiThread { if (!listening) level = v } }
+        live = "دارم درخواستت رو با مدل بررسی می‌کنم…"
         brain.ask(question, assistant.name, assistant.casual,
-            onPartial = { s -> runOnUiThread {
-                if (mine == request && !"CMD:".startsWith(s.take(4))) {
-                    live = s
-                    // read each sentence as soon as it is written
-                    val end = s.indexOfLast { it in ".!؟?\n" } + 1
-                    if (voice != null && end > upTo) { speaker.speak(voice, s.substring(upTo, end), started, loud); upTo = end }
-                }
+            onPartial = { _ -> runOnUiThread {
+                if (mine == request) live = "دارم درخواستت رو با مدل بررسی می‌کنم…"
             } },
             onDone = { text, stats -> runOnUiThread {
-                if (mine == request) {
-                    live = ""
-                    if (text.isEmpty()) {
-                        chat.add(0, "مدل جواب نداد: $stats")
-                        dispatch(assistant.handle(question), question, false)
-                    } else
-                    if (text.startsWith("CMD:")) {
-                        val command = text.removePrefix("CMD:").trim().lineSequence().first()
-                        dispatch(assistant.act(command, question), command, false)
-                    } else {
-                        // If the model replies in prose instead of a command, retry deterministic parsing.
-                        val fallback = assistant.handle(question)
-                        if (!assistant.unknown) {
+                if (mine != request) return@runOnUiThread
+                live = ""
+                if (text.isBlank()) {
+                    said = question
+                    reply("مدل نتونست درخواست رو تحلیل کنه: $stats")
+                    return@runOnUiThread
+                }
+
+                val plan = AgentHarness.parse(text)
+                if (plan != null) {
+                    when (plan.type) {
+                        "chat" -> {
                             said = question
-                            dispatch(fallback, question, false)
-                        } else {
-                            brain.remember(question, text, true); said = ""
-                        chat.add(0, text)
-                        if (voice == null) { mode = Mode.IDLE; followUp() } else {
-                            if (text.length > upTo) speaker.speak(voice, text.substring(upTo), started, loud)
-                            speaker.finish { runOnUiThread { if (!listening && mine == request) { mode = Mode.IDLE; level = 0f; followUp() } } }
+                            reply(plan.response.ifBlank { "متوجه شدم." })
                         }
+                        "clarify" -> {
+                            modelClarificationPending = true
+                            said = question
+                            reply(plan.response.ifBlank { "برای انجامش یک توضیح کوتاه‌تر لازم دارم." })
+                        }
+                        "action_plan" -> {
+                            val commands = plan.actions.map { AgentHarness.toLegacyCommand(it) }
+                            if (commands.any { it.isNullOrBlank() }) {
+                                said = question
+                                reply("یکی از کارهای درخواستی هنوز به ابزار اجرایی وصل نیست. آن را انجام ندادم.")
+                            } else {
+                                val result = assistant.act("plan|" + commands.filterNotNull().joinToString(" ; "), question)
+                                dispatch(result, question, false)
+                            }
                         }
                     }
+                } else if (text.trimStart().startsWith("CMD:")) {
+                    // Backward compatibility for older installed model prompts.
+                    val command = text.trim().removePrefix("CMD:").trim().lineSequence().first()
+                    dispatch(assistant.act(command, question), question, false)
+                } else {
+                    // Natural language is a valid conversational answer, not a failed command.
+                    said = question
+                    reply(text.trim())
                 }
             } })
     }
@@ -229,7 +258,7 @@ class MainActivity : ComponentActivity() {
 
     /** After a question, listen again without a touch. */
     private fun followUp() {
-        if (assistant.expecting && resumed) window.decorView.postDelayed({ if (!listening && resumed && assistant.expecting) toggle() }, 300)
+        if ((assistant.expecting || modelClarificationPending) && resumed) window.decorView.postDelayed({ if (!listening && resumed && (assistant.expecting || modelClarificationPending)) toggle() }, 300)
     }
 
     override fun onResume() {
@@ -295,7 +324,11 @@ class MainActivity : ComponentActivity() {
                     floating = prefs.getBoolean("floating", false),
                     onFloating = { settings = false; toggleFloating() },
                     channel = prefs.getString("channel", "").orEmpty(),
-                    onChannel = { prefs.edit().putString("channel", it.trim().substringAfterLast('/').removePrefix("@")).apply() })
+                    onChannel = { prefs.edit().putString("channel", it.trim()).putString("channel_dollar", it.trim()).apply() },
+                    goldChannel = prefs.getString("channel_gold", "").orEmpty(),
+                    onGoldChannel = { prefs.edit().putString("channel_gold", it.trim()).apply() },
+                    coinChannel = prefs.getString("channel_coin", "").orEmpty(),
+                    onCoinChannel = { prefs.edit().putString("channel_coin", it.trim()).apply() })
             }
         }
         if (savedInstanceState == null) {
