@@ -19,7 +19,7 @@ object WebSearchAgent {
             val status = connection.responseCode
             if (status !in 200..299) throw IllegalStateException("جست‌وجو پاسخ HTTP $status داد")
             val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val candidates = Regex("(?is)<div[^>]+class=[\\"'][^\\"']*(?:BNeawe|VwiC3b|MjjYud)[^\\"']*[\\"'][^>]*>(.*?)</div>")
+            val candidates = Regex("""(?is)<div[^>]+class=['"][^'"]*(?:BNeawe|VwiC3b|MjjYud)[^'"]*['"][^>]*>(.*?)</div>""")
                 .findAll(html).map { clean(it.groupValues[1]) }
                 .filter { it.length > 45 && !it.contains("صفحه اصلی") }
                 .distinct().take(4).toList()
