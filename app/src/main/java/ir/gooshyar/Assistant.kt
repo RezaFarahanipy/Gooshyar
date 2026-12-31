@@ -184,6 +184,10 @@ class Assistant(private val c: Context) {
 
     internal fun ask(question: String, next: (String) -> String): String { pending = next; return question }
 
+    private fun yes(answer: String): Boolean = normalize(answer).split(' ').any {
+        it in setOf("بله", "آره", "اره", "حتما", "حتماً", "باشه", "بکن", "بزن", "اوکی", "yes")
+    }
+
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
@@ -207,12 +211,18 @@ class Assistant(private val c: Context) {
         val replies = mutableListOf<String>()
         for (step in steps) {
             unknown = false; weather = null; priceQuery = null; webQuery = null
-            val answer = command(step)
+            val answer = try { command(step) }
+            catch (e: NeedsPermission) {
+                needed = e.permissions
+                retry = { runSequence(steps) }
+                ""
+            } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
+              catch (e: Exception) { "اجرای این مرحله ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
             weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
             priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
             webQuery?.let { sequenceLookups.add(AssistantLookup("search", it)) }
             if (answer.isNotBlank()) replies.add(answer)
-            if (expecting) break
+            if (expecting || needed != null) break
         }
         unknown = false
         return replies.joinToString("؛ ")
