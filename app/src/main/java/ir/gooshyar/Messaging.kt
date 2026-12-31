@@ -16,8 +16,26 @@ private data class ContactPerson(val key: String, val name: String, val numbers:
     val title: String get() = numbers.map { it.title }.firstOrNull { it.isNotBlank() }.orEmpty()
     val details: String get() = listOf(title, department, organization).filter { it.isNotBlank() }.distinct().joinToString("، ")
     val searchable: String get() = expandContactAbbreviations(listOf(name, title, department, organization).filter { it.isNotBlank() }.joinToString(" "))
-    val spokenLabel: String get() = listOf(name, details).filter { it.isNotBlank() }.joinToString("، ")
+    val spokenLabel: String get() = listOf(spokenContactName(name), details).filter { it.isNotBlank() }.joinToString("، ")
 }
+
+internal fun spokenContactName(value: String): String {
+    val parts = normalize(value).split(' ').filter { it.isNotBlank() }
+    if (parts.isEmpty()) return value
+    val first = when (parts.first()) {
+        "خ" -> "خانم"
+        "آ" -> "آقا"
+        "د" -> "دکتر"
+        "م" -> "مهندس"
+        else -> parts.first()
+    }
+    return (listOf(first) + parts.drop(1)).joinToString(" ")
+}
+
+private val contactDescriptorWords = setOf("واحد", "بخش", "اداره", "شرکت", "سازمان", "دفتر", "کارگاه", "کارخانه", "تیم")
+
+internal fun normalizeContactQuery(value: String): String =
+    expandContactAbbreviations(value).split(' ').filterNot { it in contactDescriptorWords }.joinToString(" ")
 
 internal fun expandContactAbbreviations(value: String): String = normalize(value).split(' ').flatMap {
     when (it) {
@@ -128,7 +146,7 @@ internal fun Assistant.person(name: String, then: (Contact) -> String): String {
     }
 
     val all = contacts().people()
-    val query = expandContactAbbreviations(name)
+    val query = normalizeContactQuery(name)
     val exact = all.filter { normalize(it.name) == normalize(name) || nameScore(query, it.searchable) == 2 }
     val found = exact.ifEmpty { all.filter { nameScore(query, it.searchable) > 0 } }
 

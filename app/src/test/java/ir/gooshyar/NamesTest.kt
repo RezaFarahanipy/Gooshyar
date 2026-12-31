@@ -10,6 +10,12 @@ class NamesTest {
         assertTrue(nameScore("احمدی فنی دالگستر", saved) == 2)
     }
 
+    @Test fun organizationalWordsDoNotBlockContactMatching() {
+        val said = normalizeContactQuery("خانم احمدی واحد فنی شرکت دالگستر")
+        val saved = expandContactAbbreviations("خ احمدی فنی دالگستر")
+        assertTrue(nameScore(said, saved) == 2)
+    }
+
     @Test fun abbreviatedNameIsSpokenAsHonorific() {
         assertTrue(spokenContactName("خ احمدی فنی دالگستر") == "خانم احمدی فنی دالگستر")
     }
