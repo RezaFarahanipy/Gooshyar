@@ -76,7 +76,7 @@ class Assistant(private val c: Context) {
 
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
     fun act(line: String, said: String): String {
-        unknown = false; weather = null; priceQuery = null; sequenceLookups.clear(); intro = ""; fromModel = true
+        unknown = false; weather = null; priceQuery = null; webQuery = null; sequenceLookups.clear(); intro = ""; fromModel = true
         if (line.substringBefore('|').trim().equals("plan", true)) {
             return runSequence(line.substringAfter('|').split(';').map { it.trim() }.filter { it.isNotEmpty() }).also { lastReply = it }
         }
@@ -112,6 +112,7 @@ class Assistant(private val c: Context) {
                 "weather" -> { weather = (Weather.cities.keys.firstOrNull { it in a } ?: a.ifBlank { city }) to
                     when (b) { "week" -> -1; "1" -> 1; "2" -> 2; else -> 0 }; "" }
                 "price" -> { priceQuery = a.ifBlank { "دلار" }; "" }
+                "search" -> { webQuery = a; "" }
                 "navigate" -> navigate(a, b)
                 "save_home" -> { prefs.edit().putString("home", a).apply(); "آدرس خانه را ذخیره کردم" }
                 "music" -> music(a)
@@ -127,6 +128,7 @@ class Assistant(private val c: Context) {
 
     /** What to look up in the price channel, when the model asked for a price. */
     var priceQuery: String? = null
+    var webQuery: String? = null
     private val sequenceLookups = mutableListOf<AssistantLookup>()
     internal fun takeSequenceLookups(): List<AssistantLookup> = sequenceLookups.toList().also { sequenceLookups.clear() }
 
@@ -140,9 +142,20 @@ class Assistant(private val c: Context) {
         catch (e: Exception) { open(i, "مسیر $place را باز کردم") }
     }
 
-    private fun music(query: String) = open(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-        .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-        .putExtra(android.app.SearchManager.QUERY, query), "دارم $query را در پخش‌کننده می‌آورم")
+    private fun music(query: String): String {
+        val permission = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
+            else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        need(permission)
+        val local = MusicAgent.playLocal(c, query)
+        if (local.found) return local.message
+        return ask("${local.message} اگر در فایل‌های گوشی نیست، در اینترنت جست‌وجو کنم؟") {
+            if (yes(it)) {
+                runCatching { MusicAgent.openWebSearch(c, query) }.fold(
+                    { "نتایج جست‌وجوی «$query» را باز کردم. دانلود را فقط از منبع مجاز انجام بده." },
+                    { "نتوانستم جست‌وجوی آهنگ را باز کنم: ${it.message}" })
+            } else "باشه، فقط فایل‌های گوشی را بررسی کردم و چیزی پخش نکردم."
+        }
+    }
     /** Said before the weather report (used by the morning briefing). */
     var intro = ""
     private var fromModel = false
@@ -174,7 +187,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; priceQuery = null; sequenceLookups.clear(); intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
+    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; priceQuery = null; webQuery = null; sequenceLookups.clear(); intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String { val before = pending; val model = fromModel; return try {
         val t = normalize(raw)
@@ -197,6 +210,7 @@ class Assistant(private val c: Context) {
             val answer = command(step)
             weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
             priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
+            webQuery?.let { sequenceLookups.add(AssistantLookup("search", it)) }
             if (answer.isNotBlank()) replies.add(answer)
             if (expecting) break
         }
