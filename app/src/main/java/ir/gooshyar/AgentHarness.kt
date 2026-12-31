@@ -67,7 +67,7 @@ object AgentHarness {
                 else -> null
             }
             "navigation" -> "مسیر ${value("destination")} با ${value("app", "نشان")}"
-            "notes" -> "do|${value("command")}"
+            "notes" -> value("command")
             else -> null
         }
     }
