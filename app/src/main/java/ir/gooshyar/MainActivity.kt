@@ -93,8 +93,8 @@ class MainActivity : ComponentActivity() {
                 else {
                     chat.add(0, "شما: $s")
                     said = s
-                    if (brain.ready && !assistant.expecting) think(s)
-                    else if (modelClarificationPending && brain.ready) { modelClarificationPending = false; think(s) }
+                    if (modelClarificationPending && brain.ready) { modelClarificationPending = false; think(s) }
+                    else if (brain.ready && !assistant.expecting) think(s)
                     else dispatch(assistant.handle(s), s, true)
                 }
             } },
@@ -116,7 +116,8 @@ class MainActivity : ComponentActivity() {
             asset.contains("سکه", true) || asset.equals("coin", true) -> "channel_coin"
             else -> "channel_dollar"
         }
-        return prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: prefs.getString("channel", "").orEmpty()
+        return if (key == "channel_dollar") prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: prefs.getString("channel", "").orEmpty()
+            else prefs.getString(key, "").orEmpty()
     }
 
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
