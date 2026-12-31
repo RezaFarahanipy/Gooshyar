@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.Organization
+import android.provider.ContactsContract.Data
 import android.telephony.SmsManager
 
 /* Contacts, calls and messages. Read the standard Android contact fields instead of
@@ -52,9 +53,9 @@ internal fun Assistant.contacts(): List<Contact> {
     need(android.Manifest.permission.READ_CONTACTS)
     val organizations = mutableMapOf<Long, Triple<String, String, String>>()
     context.contentResolver.query(
-        Organization.CONTENT_URI,
-        arrayOf(Organization.CONTACT_ID, Organization.COMPANY, Organization.DEPARTMENT, Organization.TITLE),
-        null, null, null
+        Data.CONTENT_URI,
+        arrayOf(Data.CONTACT_ID, Organization.COMPANY, Organization.DEPARTMENT, Organization.TITLE),
+        Data.MIMETYPE + " = ?", arrayOf(Organization.CONTENT_ITEM_TYPE), null
     )?.use { cursor ->
         while (cursor.moveToNext()) {
             val id = cursor.getLong(0)
