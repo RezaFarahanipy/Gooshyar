@@ -130,6 +130,7 @@ class Assistant(private val c: Context) {
     var priceQuery: String? = null
     var webQuery: String? = null
     private val sequenceLookups = mutableListOf<AssistantLookup>()
+    private val sequenceReplies = mutableListOf<String>()
     internal fun takeSequenceLookups(): List<AssistantLookup> = sequenceLookups.toList().also { sequenceLookups.clear() }
 
     private fun navigate(place: String, app: String): String {
@@ -207,8 +208,7 @@ class Assistant(private val c: Context) {
     catch (e: Exception) { "نتوانستم این کار را انجام بدهم" } }
 
     private fun runSequence(steps: List<String>, resume: Boolean = false): String {
-        if (!resume) sequenceLookups.clear()
-        val replies = mutableListOf<String>()
+        if (!resume) { sequenceLookups.clear(); sequenceReplies.clear() }
         for ((index, step) in steps.withIndex()) {
             unknown = false; weather = null; priceQuery = null; webQuery = null
             val answer = try { command(step) }
@@ -221,11 +221,11 @@ class Assistant(private val c: Context) {
             weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
             priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
             webQuery?.let { sequenceLookups.add(AssistantLookup("search", it)) }
-            if (answer.isNotBlank()) replies.add(answer)
+            if (answer.isNotBlank()) sequenceReplies.add(answer)
             if (needed != null) break
         }
         unknown = false
-        return replies.joinToString("؛ ")
+        return sequenceReplies.joinToString("؛ ")
     }
 
     private fun command(t: String): String {
