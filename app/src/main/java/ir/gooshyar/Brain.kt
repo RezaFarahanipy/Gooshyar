@@ -108,6 +108,8 @@ class Brain(private val context: Context) {
             val start = System.currentTimeMillis()
             var first = 0L; var chunks = 0; var error: Throwable? = null
             val context = synchronized(this) { unseen.takeLast(4).joinToString("\n").also { unseen.clear() } }
+            // Mark the request busy before submitting it: callbacks may race with user input.
+            busy = true
             c.sendMessageAsync(if (context.isEmpty()) text else "(پیش از این:\n$context)\n$text", object : MessageCallback {
                 override fun onMessage(message: Message) {
                     if (first == 0L) first = System.currentTimeMillis()
@@ -117,7 +119,6 @@ class Brain(private val context: Context) {
                 override fun onDone() = latch.countDown()
                 override fun onError(throwable: Throwable) { error = throwable; latch.countDown() }
             })
-            busy = true
             // give up if nothing starts within 90 s, or the whole answer takes more than 3 minutes
             var finished = false
             while (!finished) {
@@ -131,7 +132,12 @@ class Brain(private val context: Context) {
                 }
             }
             busy = false
-            error?.let { throw it }
+            error?.let { cause ->
+                throw IllegalStateException(
+                    "خطای موتور مدل (${cause.javaClass.simpleName}): ${cause.message.orEmpty()}",
+                    cause
+                )
+            }
             turns++
             val wait = (first - start) / 1000.0
             val speed = chunks * 1000.0 / maxOf(1L, System.currentTimeMillis() - first)
