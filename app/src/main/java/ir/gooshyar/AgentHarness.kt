@@ -45,7 +45,11 @@ object AgentHarness {
             "weather" -> "هوای ${value("city")} ${when (value("date", "today")) { "tomorrow" -> "فردا"; "day_after_tomorrow" -> "پس فردا"; "week" -> "تا آخر هفته"; else -> "امروز" }}"
             "price" -> "قیمت ${value("asset", "دلار")}"
             "search" -> "جستجو کن ${value("query")}"
-            "music" -> if (call.action in setOf("play", "play_local", "search")) "پخش آهنگ ${value("query", value("title"))}" else null
+            "music" -> when (call.action) {
+                "play", "play_local" -> "پخش آهنگ ${value("query", value("title"))}"
+                "search_web" -> "جستجو آهنگ ${value("query", value("title"))}"
+                else -> null
+            }
             "device" -> value("command")
             "contacts" -> if (call.action == "call") "به ${value("name")} زنگ بزن" else null
             "messaging" -> when (call.action) {
