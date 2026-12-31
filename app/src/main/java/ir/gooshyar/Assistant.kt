@@ -233,6 +233,11 @@ class Assistant(private val c: Context) {
         if (steps.size > 1) return runSequence(steps)
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
+        if (t.startsWith("جستجو آهنگ ")) {
+            val query = t.removePrefix("جستجو آهنگ ").trim()
+            return runCatching { MusicAgent.openWebSearch(c, query); "نتایج جست‌وجوی آهنگ «$query» را باز کردم. دانلود خودکار انجام نمی‌دهم." }
+                .getOrElse { "نتوانستم جست‌وجوی آهنگ را باز کنم." }
+        }
         if (t.startsWith("جستجو کن ")) { webQuery = t.removePrefix("جستجو کن ").trim(); return "" }
         if (has("قیمت دلار", "نرخ دلار", "دلار چند", "قیمت طلا", "نرخ طلا", "قیمت سکه", "قیمت ارز")) {
             priceQuery = when { "طلا" in t -> "طلا"; "سکه" in t -> "سکه"; else -> "دلار" }
