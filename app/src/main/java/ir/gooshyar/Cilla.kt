@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.system.Os
 import com.sun.jna.*
 import java.io.File
+import kotlin.math.sqrt
 
 /* Cilla Mini Persian voice (CC BY-NC 4.0, mehdi-hf) on the Phonon runtime. The user imports the model files. */
 private interface Ptts : Library {
@@ -14,7 +15,7 @@ private interface Ptts : Library {
     fun ptts_set_voice(h: Pointer, name: String): Byte
     fun ptts_set_temperature(h: Pointer, temperature: Float): Byte
     fun ptts_last_error(h: Pointer?): String?
-    fun interface Frame : Callback { fun invoke(pcm: Pointer, n: Long, user: Pointer?): Boolean }
+    fun interface Frame : Callback { fun invoke(pcm: Pointer, n: Long, user: Pointer?): Byte }
 }
 
 @Structure.FieldOrder("frames", "samples", "ttfaMs", "totalMs")
@@ -29,6 +30,7 @@ class Cilla(private val context: Context) {
     private val dir = File(context.filesDir, "cilla")
     private val lib by lazy { com.sun.jna.Native.load("ptts_ffi", Ptts::class.java) }
     private var handle: Pointer? = null
+    private val countTokens by lazy { makeTokenCounter(File(dir, "tokenizer.json")) }
 
     fun has(voice: String) = listOf("config.json", "tokenizer.json", "model.safetensors", "voices/$voice.safetensors")
         .all { File(dir, it).exists() }
@@ -67,69 +69,85 @@ class Cilla(private val context: Context) {
                 ?: error(lib.ptts_last_error(null) ?: "مدل صدا بارگذاری نشد")
         }
         check(lib.ptts_set_voice(h, voice) != 0.toByte()) { lib.ptts_last_error(h) ?: voice }
-        for (sentence in sentences(text)) {
-            var go = true
-            var skip = 24000 * 70 / 1000 // some voices start with a click
-            val frame = Ptts.Frame { pcm, n, _ ->
-                val a = pcm.getFloatArray(0, n.toInt())
-                val mute = minOf(skip, a.size)
-                a.fill(0f, 0, mute); skip -= mute
-                go = play(a); go
+        for (piece in splitSentences(text, countTokens)) {
+            val gate = AudioGate(play)
+            val frame = Ptts.Frame { pcm, n, _ -> gate.accept(pcm.getFloatArray(0, n.toInt())) }
+            val ok = lib.ptts_speak(h, piece, frame, null, Result()) != 0.toByte()
+            if (!gate.continueAudio) return
+            check(ok) { lib.ptts_last_error(h) ?: "خطا در تولید صدا" }
+            if (!gate.finish()) return
+            if (!play(FloatArray(3600))) return
+        }
+    }
+}
+
+
+/** Reference streaming gate: hold 120 ms of lead-in, detect speech, then clean its start. */
+private class AudioGate(private val play: (FloatArray) -> Boolean) {
+    private val keep = 2880
+    private var started = false
+    private var sumSquares = 0.0
+    private var sampleCount = 0
+    private var lead = FloatArray(0)
+    private val held = ArrayList<FloatArray>()
+    @Volatile var continueAudio = true
+        private set
+    private fun concat(parts: List<FloatArray>): FloatArray {
+        val out = FloatArray(parts.sumOf { it.size })
+        var offset = 0
+        for (part in parts) { part.copyInto(out, offset); offset += part.size }
+        return out
+    }
+    private fun cleanStart(input: FloatArray): FloatArray {
+        val out = input.copyOf()
+        val mute = minOf(1680, out.size)
+        out.fill(0f, 0, mute)
+        val fade = minOf(480, out.size - mute)
+        for (i in 0 until fade) out[mute + i] *= if (fade > 1) i.toFloat() / (fade - 1) else 0f
+        return out
+    }
+    fun accept(chunk: FloatArray): Byte {
+        if (!continueAudio || chunk.isEmpty()) return if (continueAudio) 1 else 0
+        for (v in chunk) sumSquares += v.toDouble() * v
+        sampleCount += chunk.size
+        val speech = loudestRms(chunk) > maxOf(0.001, 0.04 * sqrt(sumSquares / maxOf(1, sampleCount)))
+        if (!started) {
+            if (!speech) {
+                val joined = lead + chunk
+                lead = if (joined.size > keep) joined.copyOfRange(joined.size - keep, joined.size) else joined
+                return 1
             }
-            check(lib.ptts_speak(h, sentence, frame, null, Result()) != 0.toByte()) { lib.ptts_last_error(h) ?: "speak" }
-            if (!go || !play(FloatArray(3600))) return
-        }
+            started = true
+            continueAudio = play(cleanStart(lead + chunk))
+            lead = FloatArray(0)
+        } else if (speech) {
+            for (quiet in held) {
+                if (!continueAudio) break
+                continueAudio = play(quiet)
+            }
+            held.clear()
+            if (continueAudio) continueAudio = play(chunk)
+        } else held.add(chunk)
+        return if (continueAudio) 1 else 0
     }
-}
-
-private val latin = mapOf("telegram" to "تلگرام", "whatsapp" to "واتساپ", "instagram" to "اینستاگرام",
-    "youtube" to "یوتیوب", "google" to "گوگل", "chrome" to "کروم", "gemma" to "جما", "excel" to "اکسل", "wifi" to "وای فای")
-// Latin contact names used to be dropped from speech; spell them in Persian letters instead.
-private fun transliterate(word: String): String {
-    var w = word.lowercase()
-    val start = if (w.first() in "aeo") "ا" else ""
-    if (start.isNotEmpty()) w = w.drop(1)
-    for ((a, b) in listOf("sh" to "ش", "ch" to "چ", "kh" to "خ", "gh" to "ق", "zh" to "ژ", "ee" to "ی", "oo" to "و", "ou" to "و",
-        "a" to "ا", "b" to "ب", "c" to "ک", "d" to "د", "e" to "", "f" to "ف", "g" to "گ", "h" to "ه", "i" to "ی", "j" to "ج",
-        "k" to "ک", "l" to "ل", "m" to "م", "n" to "ن", "o" to "", "p" to "پ", "q" to "ق", "r" to "ر", "s" to "س", "t" to "ت",
-        "u" to "و", "v" to "و", "w" to "و", "x" to "کس", "y" to "ی", "z" to "ز")) w = w.replace(a, b)
-    return start + w
-}
-
-private val ones = listOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نُه", "ده", "یازده", "دوازده",
-    "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
-private val tens = listOf("", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود")
-private val hundreds = listOf("", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد")
-
-fun persianNumber(n: Long): String {
-    if (n == 0L) return "صفر"
-    for ((size, name) in listOf(1_000_000_000L to "میلیارد", 1_000_000L to "میلیون", 1000L to "هزار")) {
-        if (n >= size) {
-            val head = if (n / size == 1L && size == 1000L) name else "${persianNumber(n / size)} $name"
-            return if (n % size == 0L) head else "$head و ${persianNumber(n % size)}"
+    fun finish(): Boolean {
+        if (continueAudio && started && held.isNotEmpty()) {
+            val quiet = concat(held)
+            continueAudio = play(if (quiet.size > keep) quiet.copyOfRange(0, keep) else quiet)
         }
+        held.clear()
+        return continueAudio
     }
-    val parts = mutableListOf<String>()
-    var r = n.toInt()
-    if (r >= 100) { parts.add(hundreds[r / 100]); r %= 100 }
-    if (r >= 20) { parts.add(tens[r / 10]); r %= 10 }
-    if (r > 0) parts.add(ones[r])
-    return parts.joinToString(" و ")
-}
-
-/** The model reads Persian script only: spell out numbers, transliterate known names, drop the rest. */
-fun sentences(text: String): List<String> {
-    var t = text.replace('ي', 'ی').replace('ك', 'ک')
-        .map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }.joinToString("")
-    // Keep Arabic/Persian diacritics: Phonon can use them to disambiguate pronunciation.
-    t = t.replace(Regex("[A-Za-z]+")) { latin[it.value.lowercase()] ?: transliterate(it.value) }
-    t = t.replace(Regex("(\\d+)[.٫](\\d+)")) { "${it.groupValues[1]} ممیز ${it.groupValues[2]}" }
-    t = t.replace(Regex("\\d+")) { m -> m.value.toLongOrNull()?.takeIf { m.value.length < 13 }?.let(::persianNumber)
-        ?: m.value.map { persianNumber(it.digitToInt().toLong()) }.joinToString(" ") }
-    t = t.replace("%", " درصد ").replace("٪", " درصد ").replace('\n', '.').replace('?', '؟')
-    t = t.replace(Regex("[^\\u0621-\\u064A\\u064B-\\u065F\\u0670\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC\\u06C0\\u200C .!؟،؛:]"), " ")
-    t = t.replace(Regex("\\s+"), " ").replace(Regex(" ([.!؟،؛:])"), "$1")
-    return t.split(Regex("(?<=[.!؟])")).flatMap { s -> if (s.length > 140) s.split(Regex("(?<=[،؛:])")) else listOf(s) }
-        .map { it.trim() }.filter { s -> s.any { it.isLetter() } }
-        .map { if (it.last() in ".!؟") it else "$it." }
+    private fun loudestRms(a: FloatArray): Double {
+        var max = 0.0
+        var i = 0
+        while (i < a.size) {
+            val end = minOf(i + 480, a.size)
+            var sum = 0.0
+            for (j in i until end) sum += a[j].toDouble() * a[j]
+            max = maxOf(max, sqrt(sum / (end - i)))
+            i += 480
+        }
+        return max
+    }
 }
