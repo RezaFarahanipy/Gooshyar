@@ -18,6 +18,9 @@ class ParseTest {
     @Test fun multiCommandSequences() {
         assertEquals(listOf("فردا یادم بنداز خرید کنم", "ساعت 22 و 10 دقیقه آلارم بذار"),
             splitCommandSequence("فردا یادم بنداز خرید کنم و ساعت ۲۲ و ۱۰ دقیقه آلارم بذار"))
+        assertEquals(listOf("آب و هوای تهران رو بگو"), splitCommandSequence("آب و هوای تهران رو بگو"))
+        assertEquals(listOf("آب و هوای تهران رو بگو", "قیمت دلار رو هم بگو"),
+            splitCommandSequence("آب و هوای تهران رو بگو و قیمت دلار رو هم بگو"))
         assertEquals(listOf("هوای تهران رو بگو", "قیمت دلار رو هم بگو"),
             splitCommandSequence("هوای تهران رو بگو و قیمت دلار رو هم بگو"))
         assertEquals(listOf("تایمر بیست و پنج دقیقه", "چراغ قوه رو روشن کن"),
