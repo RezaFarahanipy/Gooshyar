@@ -40,21 +40,21 @@ object AgentHarness {
         val p = call.parameters
         fun value(key: String, fallback: String = "") = p.optString(key, fallback).trim()
         return when (call.agent) {
-            "alarm" -> if (call.action in setOf("create", "set")) "do|آلارم ساعت ${value("time")}" else null
-            "reminder" -> if (call.action in setOf("create", "add")) "do|یادم بنداز ${value("date")} ${value("time")} ${value("title")}".trim() else null
-            "weather" -> "weather|${value("city")}|${when (value("date", "today")) { "tomorrow" -> "1"; "day_after_tomorrow" -> "2"; "week" -> "week"; else -> "0" }}"
-            "price" -> "price|${value("asset", "دلار")}"
-            "search" -> "search|${value("query")}"
-            "music" -> if (call.action in setOf("play", "play_local", "search")) "music|${value("query", value("title"))}" else null
-            "device" -> "do|${value("command")}"
-            "contacts" -> if (call.action == "call") "call|${value("name")}" else null
+            "alarm" -> if (call.action in setOf("create", "set")) "آلارم ساعت ${value("time")}" else null
+            "reminder" -> if (call.action in setOf("create", "add")) "یادم بنداز ${value("date")} ${value("time")} ${value("title")}".trim() else null
+            "weather" -> "هوای ${value("city")} ${when (value("date", "today")) { "tomorrow" -> "فردا"; "day_after_tomorrow" -> "پس فردا"; "week" -> "تا آخر هفته"; else -> "امروز" }}"
+            "price" -> "قیمت ${value("asset", "دلار")}"
+            "search" -> "جستجو کن ${value("query")}"
+            "music" -> if (call.action in setOf("play", "play_local", "search")) "پخش آهنگ ${value("query", value("title"))}" else null
+            "device" -> value("command")
+            "contacts" -> if (call.action == "call") "به ${value("name")} زنگ بزن" else null
             "messaging" -> when (call.action) {
-                "send_sms" -> "sms|${value("name")}|${value("message")}"
-                "send_telegram" -> "telegram|${value("name")}|${value("message")}"
-                "send_whatsapp" -> "whatsapp|${value("name")}|${value("message")}"
+                "send_sms" -> "به ${value("name")} پیام بده که ${value("message")}"
+                "send_telegram" -> "در تلگرام به ${value("name")} پیام بده که ${value("message")}"
+                "send_whatsapp" -> "در واتساپ به ${value("name")} پیام بده که ${value("message")}"
                 else -> null
             }
-            "navigation" -> "navigate|${value("destination")}|${value("app", "نشان")}"
+            "navigation" -> "مسیر ${value("destination")} با ${value("app", "نشان")}"
             "notes" -> "do|${value("command")}"
             else -> null
         }
