@@ -75,6 +75,13 @@ class Assistant(private val c: Context) {
     /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
     fun act(line: String, said: String): String {
         unknown = false; weather = null; intro = ""; fromModel = true
+
+        // Prefer a deterministic interpretation of the original utterance whenever a
+        // built-in capability can handle it. The model's CMD is a fallback, not authority.
+        val direct = handle(said)
+        if (!unknown) return direct.also { lastReply = it }
+        unknown = false; weather = null; intro = ""; fromModel = true
+
         val p = line.split('|').map { normalize(it) }
         val a = p.getOrElse(1) { "" }; val b = p.getOrElse(2) { "" }
         // the app the user named wins over the model's guess
