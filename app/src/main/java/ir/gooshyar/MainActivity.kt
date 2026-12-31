@@ -242,6 +242,10 @@ class MainActivity : ComponentActivity() {
                     // Backward compatibility for older installed model prompts.
                     val command = text.trim().removePrefix("CMD:").trim().lineSequence().first()
                     dispatch(assistant.act(command, question), question, false)
+                } else if (text.trimStart().startsWith("{")) {
+                    // Never leak raw model protocol into the chat if an unknown JSON shape slips through.
+                    said = question
+                    reply("منظورت رو تشخیص دادم، اما قالب فرمان برای اجرا درست دریافت نشد. لطفاً یک بار کوتاه‌تر بگو.")
                 } else {
                     // Natural language is a valid conversational answer, not a failed command.
                     said = question
