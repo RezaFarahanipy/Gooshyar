@@ -121,13 +121,13 @@ fun persianNumber(n: Long): String {
 fun sentences(text: String): List<String> {
     var t = text.replace('ي', 'ی').replace('ك', 'ک')
         .map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }.joinToString("")
-    t = t.replace(Regex("[\u064B-\u065F\u0670]"), "").replace(Regex("(?<=\\d)[,٬](?=\\d{3})"), "")
+    // Keep Arabic/Persian diacritics: Phonon can use them to disambiguate pronunciation.
     t = t.replace(Regex("[A-Za-z]+")) { latin[it.value.lowercase()] ?: transliterate(it.value) }
     t = t.replace(Regex("(\\d+)[.٫](\\d+)")) { "${it.groupValues[1]} ممیز ${it.groupValues[2]}" }
     t = t.replace(Regex("\\d+")) { m -> m.value.toLongOrNull()?.takeIf { m.value.length < 13 }?.let(::persianNumber)
         ?: m.value.map { persianNumber(it.digitToInt().toLong()) }.joinToString(" ") }
     t = t.replace("%", " درصد ").replace("٪", " درصد ").replace('\n', '.').replace('?', '؟')
-    t = t.replace(Regex("[^\u0621-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u06C0\u064F\u200C .!؟،؛:]"), " ")
+    t = t.replace(Regex("[^\\u0621-\\u064A\\u064B-\\u065F\\u0670\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC\\u06C0\\u200C .!؟،؛:]"), " ")
     t = t.replace(Regex("\\s+"), " ").replace(Regex(" ([.!؟،؛:])"), "$1")
     return t.split(Regex("(?<=[.!؟])")).flatMap { s -> if (s.length > 140) s.split(Regex("(?<=[،؛:])")) else listOf(s) }
         .map { it.trim() }.filter { s -> s.any { it.isLetter() } }
