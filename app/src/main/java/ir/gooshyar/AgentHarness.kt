@@ -15,7 +15,7 @@ object AgentHarness {
         if (start < 0 || end <= start) return null
         return runCatching {
             val root = JSONObject(raw.substring(start, end + 1))
-            val type = root.optString("type")
+            val type = root.optString("type").lowercase()
             val response = root.optString("response", root.optString("message"))
             when (type) {
                 "chat", "clarify" -> AgentPlan(type, response, emptyList())
@@ -24,16 +24,37 @@ object AgentHarness {
                     require(source.length() in 1..8)
                     val actions = (0 until source.length()).map { index ->
                         val item = source.getJSONObject(index)
-                        val agent = item.optString("agent").lowercase()
+                        val agent = item.optString("agent", item.optString("type")).lowercase()
                         val action = item.optString("action").lowercase()
                         require(agent in allowedAgents && action.isNotBlank())
-                        AgentCall(agent, action, item.optJSONObject("parameters") ?: JSONObject())
+                        val parameters = item.optJSONObject("parameters") ?: JSONObject()
+                        // Accept both the documented nested schema and older flat agent objects.
+                        if (parameters.length() == 0) copyParameters(item, parameters)
+                        AgentCall(agent, action, parameters)
                     }
-                    AgentPlan(type, response, actions)
+                    AgentPlan("action_plan", response, actions)
+                }
+                // Compatibility with the flat JSON emitted by earlier Gemma prompts:
+                // {"type":"contacts","action":"call","name":"..."}
+                in allowedAgents -> {
+                    val action = root.optString("action").lowercase()
+                    require(action.isNotBlank())
+                    val parameters = root.optJSONObject("parameters") ?: JSONObject()
+                    if (parameters.length() == 0) copyParameters(root, parameters)
+                    AgentPlan("action_plan", response, listOf(AgentCall(type, action, parameters)))
                 }
                 else -> null
             }
         }.getOrNull()
+    }
+
+    private fun copyParameters(source: JSONObject, target: JSONObject) {
+        val excluded = setOf("type", "agent", "action", "response", "message", "parameters")
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key !in excluded) target.put(key, source.get(key))
+        }
     }
 
     fun toLegacyCommand(call: AgentCall): String? {
