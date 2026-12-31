@@ -209,12 +209,12 @@ class Assistant(private val c: Context) {
     private fun runSequence(steps: List<String>): String {
         sequenceLookups.clear()
         val replies = mutableListOf<String>()
-        for (step in steps) {
+        for ((index, step) in steps.withIndex()) {
             unknown = false; weather = null; priceQuery = null; webQuery = null
             val answer = try { command(step) }
             catch (e: NeedsPermission) {
                 needed = e.permissions
-                retry = { runSequence(steps) }
+                retry = { runSequence(steps.drop(index)) }
                 ""
             } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
               catch (e: Exception) { "اجرای این مرحله ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
@@ -222,7 +222,7 @@ class Assistant(private val c: Context) {
             priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
             webQuery?.let { sequenceLookups.add(AssistantLookup("search", it)) }
             if (answer.isNotBlank()) replies.add(answer)
-            if (expecting || needed != null) break
+            if (needed != null) break
         }
         unknown = false
         return replies.joinToString("؛ ")
