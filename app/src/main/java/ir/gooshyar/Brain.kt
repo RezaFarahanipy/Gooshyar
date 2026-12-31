@@ -76,9 +76,9 @@ class Brain(private val context: Context) {
             "تو باید درخواست را از کل جمله و زمینه درک کنی، نه با تطبیق چند کلمه. گفتار محاوره‌ای، مکث و خطای تبدیل صوت به متن را در نظر بگیر. " +
             "هیچ عملی را پیش از دریافت نتیجه ابزار، انجام‌شده اعلام نکن. اگر اطلاعات ضروری مبهم یا ناقص است، سؤال کوتاه بپرس. " +
             "برای هر پیام دقیقاً یکی از سه خروجی JSON را تولید کن و هیچ متن، Markdown یا کدبلاک بیرون JSON ننویس. " +
-            "گفتگوی معمولی: {\\\"type\\\":\\\"chat\\\",\\\"response\\\":\\\"پاسخ طبیعی فارسی\\\"}. " +
-            "درخواست ناقص: {\\\"type\\\":\\\"clarify\\\",\\\"response\\\":\\\"سؤال کوتاه و مشخص\\\"}. " +
-            "درخواست اجرایی: {\\\"type\\\":\\\"action_plan\\\",\\\"response\\\":\\\"\\\",\\\"actions\\\":[{\\\"agent\\\":\\\"نام Agent\\\",\\\"action\\\":\\\"عملیات\\\",\\\"parameters\\\":{}}]}. " +
+            "گفتگوی معمولی: یک JSON object با فیلدهای type=chat و response=پاسخ طبیعی فارسی برگردان. " +
+            "درخواست ناقص: یک JSON object با فیلدهای type=clarify و response=سؤال کوتاه و مشخص برگردان. " +
+            "درخواست اجرایی: یک JSON object با فیلدهای type=action_plan و actions که آرایه‌ای از agent، action و parameters است برگردان. " +
             "Agentهای مجاز: alarm, reminder, weather, price, search, music, device, contacts, messaging, navigation, notes. " +
             "برای آلارم action=create و time با قالب 24 ساعته HH:mm. برای تایمر agent=alarm action=timer و duration مثل 10 minutes. " +
             "برای یادآوری agent=reminder action=create و title و date یکی از today,tomorrow,day_after_tomorrow یا تاریخ مشخص؛ time اختیاری. " +
