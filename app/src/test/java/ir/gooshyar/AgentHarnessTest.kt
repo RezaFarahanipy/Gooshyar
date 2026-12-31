@@ -40,6 +40,27 @@ class AgentHarnessTest {
         assertEquals("جستجو کن علت سردرد چیست", AgentHarness.toLegacyCommand(plan!!.actions.single()))
     }
 
+
+    @Test fun parsesMarkdownAndTrailingCommaJson() {
+        val plan = AgentHarness.parse("""```json
+            {"type":"contacts","action":"call","name":"مامان",}
+            ```""")
+        assertNotNull(plan)
+        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+    }
+
+    @Test fun acceptsAlternateChatSchemaAndExtractsAnswer() {
+        val raw = """{"type":"conversation","answer":"کمبود آهن می‌تواند باعث کم‌خونی شود."}"""
+        assertEquals("chat", AgentHarness.parse(raw)?.type)
+        assertEquals("کمبود آهن می‌تواند باعث کم‌خونی شود.", AgentHarness.extractText(raw))
+    }
+
+    @Test fun acceptsActionPlanItemsWithTypeAndOperationAliases() {
+        val plan = AgentHarness.parse("""{"type":"plan","actions":[{"type":"contacts","operation":"call","name":"مامان"}]}""")
+        assertNotNull(plan)
+        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+    }
+
     @Test fun adaptsRelativeReminderAndTimer() {
         val reminder = AgentCall("reminder", "create", org.json.JSONObject("""{"date":"tomorrow","time":"08:15","title":"خرید"}"""))
         assertEquals("یادم بنداز فردا ساعت 08:15 خرید", AgentHarness.toLegacyCommand(reminder))
