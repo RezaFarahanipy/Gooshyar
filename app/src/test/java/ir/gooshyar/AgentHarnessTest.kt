@@ -26,6 +26,20 @@ class AgentHarnessTest {
         assertEquals("clarify", AgentHarness.parse("""{"type":"clarify","response":"چه ساعتی؟"}""")?.type)
     }
 
+
+    @Test fun parsesLegacyFlatContactCommand() {
+        val plan = AgentHarness.parse("""{"type":"contacts","action":"call","name":"مامان"}""")
+        assertNotNull(plan)
+        assertEquals("action_plan", plan!!.type)
+        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan.actions.single()))
+    }
+
+    @Test fun parsesLegacyFlatSearchCommand() {
+        val plan = AgentHarness.parse("""{"type":"search","action":"web_summary","query":"علت سردرد چیست"}""")
+        assertNotNull(plan)
+        assertEquals("جستجو کن علت سردرد چیست", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+    }
+
     @Test fun adaptsRelativeReminderAndTimer() {
         val reminder = AgentCall("reminder", "create", org.json.JSONObject("""{"date":"tomorrow","time":"08:15","title":"خرید"}"""))
         assertEquals("یادم بنداز فردا ساعت 08:15 خرید", AgentHarness.toLegacyCommand(reminder))
