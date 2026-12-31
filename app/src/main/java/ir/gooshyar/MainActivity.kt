@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         }
         speaker.stop()
         request++
-        brain.cancel()
+        // Starting microphone capture must not cancel an in-flight model generation.
         listening = true
         live = ""
         mode = Mode.LISTENING
