@@ -206,7 +206,7 @@ class Assistant(private val c: Context) {
         sequenceLookups.clear()
         val replies = mutableListOf<String>()
         for (step in steps) {
-            unknown = false; weather = null; priceQuery = null
+            unknown = false; weather = null; priceQuery = null; webQuery = null
             val answer = command(step)
             weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
             priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
