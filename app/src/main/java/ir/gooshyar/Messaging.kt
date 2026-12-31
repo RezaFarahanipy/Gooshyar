@@ -4,47 +4,160 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.provider.ContactsContract.PhoneLookup
+import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.telephony.SmsManager
 
-/* Contacts, calls and messages. */
+/* Contacts, calls and messages. Read the standard Android contact fields instead of
+   assuming every phone book stores a person's name in the same format. */
 
-internal fun Assistant.contacts(): List<Contact> {
-    need(android.Manifest.permission.READ_CONTACTS)
-    val out = mutableListOf<Contact>()
-    context.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use {
-        while (it.moveToNext()) out.add(Contact(cleanName(it.getString(0) ?: continue), it.getString(1) ?: continue))
-    }
-    return out.distinctBy { it.name }
+private data class ContactPerson(val key: String, val name: String, val numbers: List<Contact>) {
+    val organization: String get() = numbers.map { it.organization }.firstOrNull { it.isNotBlank() }.orEmpty()
+    val department: String get() = numbers.map { it.department }.firstOrNull { it.isNotBlank() }.orEmpty()
+    val title: String get() = numbers.map { it.title }.firstOrNull { it.isNotBlank() }.orEmpty()
+    val details: String get() = listOf(title, department, organization).filter { it.isNotBlank() }.distinct().joinToString("، ")
+    val searchable: String get() = expandContactAbbreviations(listOf(name, title, department, organization).filter { it.isNotBlank() }.joinToString(" "))
+    val spokenLabel: String get() = listOf(name, details).filter { it.isNotBlank() }.joinToString("، ")
 }
 
-/** Finds one person for the spoken name, asking when several match. */
+internal fun expandContactAbbreviations(value: String): String = normalize(value).split(' ').flatMap {
+    when (it) {
+        "خ" -> listOf("خ", "خانم")
+        "آ" -> listOf("آ", "آقا")
+        "د" -> listOf("د", "دکتر")
+        "م" -> listOf("م", "مهندس")
+        else -> listOf(it)
+    }
+}.joinToString(" ")
+
+/** Keep each phone row. A contact with two numbers is still one person, not one arbitrary number. */
+internal fun Assistant.contacts(): List<Contact> {
+    need(android.Manifest.permission.READ_CONTACTS)
+    val organizations = mutableMapOf<Long, Triple<String, String, String>>()
+    context.contentResolver.query(
+        Organization.CONTENT_URI,
+        arrayOf(Organization.CONTACT_ID, Organization.COMPANY, Organization.DEPARTMENT, Organization.TITLE),
+        null, null, null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(0)
+            val company = cursor.getString(1).orEmpty().trim()
+            val department = cursor.getString(2).orEmpty().trim()
+            val title = cursor.getString(3).orEmpty().trim()
+            if (company.isNotBlank() || department.isNotBlank() || title.isNotBlank())
+                organizations[id] = Triple(company, department, title)
+        }
+    }
+
+    val out = mutableListOf<Contact>()
+    context.contentResolver.query(
+        Phone.CONTENT_URI,
+        arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER, Phone.TYPE, Phone.LABEL),
+        null, null, Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC"
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(0)
+            val displayName = cleanName(cursor.getString(1).orEmpty())
+            val number = cursor.getString(2).orEmpty().trim()
+            if (displayName.isBlank() || number.isBlank()) continue
+            val org = organizations[id] ?: Triple("", "", "")
+            out.add(Contact(
+                name = displayName,
+                number = number,
+                contactId = id,
+                phoneType = cursor.getInt(4),
+                phoneLabel = cursor.getString(5).orEmpty(),
+                organization = org.first,
+                department = org.second,
+                title = org.third
+            ))
+        }
+    }
+    return out.distinctBy { it.contactId to normalize(it.number.filter { c -> c.isDigit() || c == '+' }) }
+}
+
+private fun List<Contact>.people(): List<ContactPerson> = groupBy {
+    if (it.contactId >= 0) "id:${it.contactId}" else "name:${normalize(it.name)}"
+}.map { (key, rows) ->
+    ContactPerson(key, rows.first().name, rows.distinctBy { normalize(it.number) })
+}.sortedBy { normalize(it.name) }
+
+private fun Contact.phoneKind(context: android.content.Context): String =
+    runCatching { Phone.getTypeLabel(context.resources, phoneType, phoneLabel).toString().trim() }
+        .getOrDefault("").ifBlank { phoneLabel.trim() }
+
+private fun ordinalIndex(answer: String, count: Int): Int? {
+    val t = normalize(answer)
+    val words = listOf(
+        setOf("اول", "اولی", "یک", "یکی", "1"),
+        setOf("دوم", "دومی", "دو", "دوتا", "2"),
+        setOf("سوم", "سومی", "سه", "3"),
+        setOf("چهارم", "چهارمی", "چهار", "4"),
+        setOf("پنجم", "پنجمی", "پنج", "5")
+    )
+    return words.take(count).indexOfFirst { group -> group.any { it in t.split(' ') || t.contains(it) } }
+        .takeIf { it >= 0 }
+}
+
+/** Resolve a single phone number after the person is known. */
+private fun Assistant.numberFor(person: ContactPerson, then: (Contact) -> String): String {
+    if (person.numbers.size == 1) return then(person.numbers.first())
+    val choices = person.numbers.take(5)
+    val labels = choices.mapIndexed { index, contact ->
+        val kind = contact.phoneKind(context)
+        if (kind.isBlank()) "شماره ${index + 1}" else kind
+    }
+    return ask(
+        "برای ${person.spokenLabel} چند شماره ذخیره شده؛ کدام را بگیرم؟ " +
+            choices.indices.joinToString("، ") { i -> "${listOf("اولی", "دومی", "سومی", "چهارمی", "پنجمی")[i]} ${labels[i]}" }
+    ) { answer ->
+        val byOrdinal = ordinalIndex(answer, choices.size)
+        val byLabel = labels.indexOfFirst { it.isNotBlank() && normalize(it) in normalize(answer) }
+        val index = byOrdinal ?: byLabel
+        if (index != null && index in choices.indices) then(choices[index])
+        else numberFor(person, then)
+    }
+}
+
+/** Finds one person for the spoken name. Distinguishes people from phone-number rows. */
 internal fun Assistant.person(name: String, then: (Contact) -> String): String {
-    if (name.isBlank()) return ask("به چه کسی؟") { person(it, then) }
-    // a person picked by hand for this spoken name wins
-    prefs.getString("alias_$name", null)?.let { return then(Contact(it.substringBefore('|'), it.substringAfter('|'))) }
-    val all = contacts()
-    val exact = all.filter { it.name == name }
-    val strong = exact.ifEmpty { all.filter { nameScore(name, it.name) == 2 } }
-    val found = strong.ifEmpty { all.filter { nameScore(name, it.name) == 1 } }
+    if (name.isBlank()) return ask("نام چه کسی را می‌خواهی؟") { person(it, then) }
+
+    // User-created aliases remain an explicit override and may point to a selected number.
+    prefs.getString("alias_$name", null)?.let {
+        return then(Contact(it.substringBefore('|'), it.substringAfter('|')))
+    }
+
+    val all = contacts().people()
+    val query = expandContactAbbreviations(name)
+    val exact = all.filter { normalize(it.name) == normalize(name) || nameScore(query, it.searchable) == 2 }
+    val found = exact.ifEmpty { all.filter { nameScore(query, it.searchable) > 0 } }
+
     return when {
         found.isEmpty() -> {
             pickFor = name
-            "«$name» را بین ${all.size} مخاطب پیدا نکردم. یک بار خودت انتخابش کن تا یادم بماند"
+            "«$name» را در دفترچه تلفن پیدا نکردم. می‌توانی یک بار مخاطب را انتخاب کنی تا این نام مستعار را به او وصل کنم"
         }
-        found.size == 1 && strong.isNotEmpty() -> then(found[0])
-        found.size == 1 -> ask("منظورت ${found[0].name} است؟") { if (yes(it)) then(found[0]) else "باشه، اسم را دقیق‌تر بگو" }
+        found.size == 1 && exact.isNotEmpty() -> numberFor(found.first()) { then(it) }
+        found.size == 1 -> ask("منظورت ${found.first().spokenLabel} است؟") {
+            if (yes(it)) numberFor(found.first()) { then(it) } else "باشه، نام یا مشخصات دقیق‌تری بگو"
+        }
         else -> {
-            val some = found.take(4)
-            ask("کدام؟ " + some.mapIndexed { i, who -> "${listOf("اولی", "دومی", "سومی", "چهارمی")[i]} ${who.name}" }.joinToString("، ")) { answer ->
-                val i = listOf("اول", "دوم", "سوم", "چهارم").indexOfFirst { it in answer }
-                if (i in some.indices) then(some[i]) else person(answer, then)
+            val some = found.take(5)
+            ask("چند مخاطب مشابه پیدا کردم؛ کدام؟ " + some.mapIndexed { i, who ->
+                "${listOf("اولی", "دومی", "سومی", "چهارمی", "پنجمی")[i]} ${who.spokenLabel}"
+            }.joinToString("؛ ")) { answer ->
+                val index = ordinalIndex(answer, some.size)
+                if (index != null) numberFor(some[index]) { then(it) }
+                else {
+                    val chosen = some.firstOrNull { normalize(it.spokenLabel).contains(normalize(answer)) }
+                    if (chosen != null) numberFor(chosen) { then(it) } else person(answer, then)
+                }
             }
         }
     }
 }
 
-internal fun Assistant.dial(who: Contact): String = ask("با ${who.name} تماس بگیرم؟") { answer ->
+internal fun Assistant.dial(who: Contact): String = ask("با ${who.name} با شماره ${who.phoneKind(context).ifBlank { who.number }} تماس بگیرم؟") { answer ->
     if (!yes(answer)) "تماس نگرفتم" else {
         need(android.Manifest.permission.CALL_PHONE)
         context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", who.number, null)))
@@ -69,9 +182,7 @@ internal fun Assistant.send(app: String, who: Contact, text: String): String = w
 }
 
 internal fun Assistant.call(t: String): String = run(Command("call", words = t.split(' ')), t)
-
 internal fun Assistant.sms(t: String): String = run(Command("message", words = t.split(' ')), t)
-
 internal fun Assistant.chatWith(service: String, name: String, text: String) = person(name) { openChat(service, it, text) }
 
 internal fun Assistant.openChat(service: String, who: Contact, text: String): String {
@@ -94,6 +205,6 @@ internal fun Assistant.readSms(): String {
     return if (out.isEmpty()) "پیامی نداری" else out.joinToString("\n")
 }
 
-// Rubika and Bale have no link to a phone number, so the text is shared and the person picks the chat.
+// Rubika and Bale have no direct phone-number link, so Android opens the share sheet.
 internal fun Assistant.shareTo(pkg: String, title: String, name: String, text: String) = open(Intent(Intent.ACTION_SEND)
     .setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text), "$title باز شد. $name را انتخاب کن")

@@ -44,7 +44,16 @@ fun numbersIn(text: String): List<Int> {
     return out
 }
 
-internal data class Contact(val name: String, val number: String)
+internal data class Contact(
+    val name: String,
+    val number: String,
+    val contactId: Long = -1L,
+    val phoneType: Int = 0,
+    val phoneLabel: String = "",
+    val organization: String = "",
+    val department: String = "",
+    val title: String = ""
+)
 
 class Assistant(private val c: Context) {
     internal val context get() = c
