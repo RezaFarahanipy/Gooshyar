@@ -40,7 +40,11 @@ object AgentHarness {
         val p = call.parameters
         fun value(key: String, fallback: String = "") = p.optString(key, fallback).trim()
         return when (call.agent) {
-            "alarm" -> if (call.action in setOf("create", "set")) "آلارم ساعت ${value("time")}" else null
+            "alarm" -> when (call.action) {
+                "create", "set" -> "آلارم ساعت ${value("time")}"
+                "timer" -> "تایمر " + value("duration").replace("minutes", "دقیقه").replace("minute", "دقیقه").replace("seconds", "ثانیه").replace("second", "ثانیه")
+                else -> null
+            }
             "reminder" -> if (call.action in setOf("create", "add")) {
                 val date = when (value("date", "today")) { "tomorrow" -> "فردا"; "day_after_tomorrow" -> "پس فردا"; "today" -> "امروز"; else -> value("date") }
                 val time = value("time").takeIf { it.isNotBlank() }?.let { "ساعت $it" }.orEmpty()
