@@ -223,6 +223,7 @@ class Assistant(private val c: Context) {
         if (steps.size > 1) return runSequence(steps)
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
+        if (t.startsWith("جستجو کن ")) { webQuery = t.removePrefix("جستجو کن ").trim(); return "" }
         if (has("قیمت دلار", "نرخ دلار", "دلار چند", "قیمت طلا", "نرخ طلا", "قیمت سکه", "قیمت ارز")) {
             priceQuery = when { "طلا" in t -> "طلا"; "سکه" in t -> "سکه"; else -> "دلار" }
             return ""
@@ -263,7 +264,11 @@ class Assistant(private val c: Context) {
             has("آهنگ بعدی", "بعدی رو پخش") -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "رفتم بعدی")
             has("آهنگ قبلی") -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "رفتم قبلی")
             has("آهنگ رو قطع", "موزیک رو قطع", "متوقف کن", "نگه دار") -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "متوقف شد")
-            has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار") -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "پخش می‌کنم")
+            has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار") -> {
+                val query = t.replace(Regex("^(پخش )?(آهنگ|موزیک)"), "")
+                    .replace(Regex("(رو )?(پخش کن|پخش|بذار|بزار)$"), "").trim()
+                music(query)
+            }
             has("مسیر", "ببرم به", "آدرس") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" +
                 Uri.encode(w.filterNot { it in setOf("مسیر", "یابی", "مسیریابی", "آدرس", "رو", "به", "تا", "کن", "بده", "نشون", "منو", "ببرم") }.joinToString(" ")))), "نقشه را باز کردم")
             has("وای فای", "وایفای", "اینترنت") -> open(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY
