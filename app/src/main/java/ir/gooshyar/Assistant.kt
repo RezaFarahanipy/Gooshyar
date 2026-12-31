@@ -206,15 +206,15 @@ class Assistant(private val c: Context) {
     catch (e: SecurityException) { "مجوز این کار داده نشده است" }
     catch (e: Exception) { "نتوانستم این کار را انجام بدهم" } }
 
-    private fun runSequence(steps: List<String>): String {
-        sequenceLookups.clear()
+    private fun runSequence(steps: List<String>, resume: Boolean = false): String {
+        if (!resume) sequenceLookups.clear()
         val replies = mutableListOf<String>()
         for ((index, step) in steps.withIndex()) {
             unknown = false; weather = null; priceQuery = null; webQuery = null
             val answer = try { command(step) }
             catch (e: NeedsPermission) {
                 needed = e.permissions
-                retry = { runSequence(steps.drop(index)) }
+                retry = { runSequence(steps.drop(index), resume = true) }
                 ""
             } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
               catch (e: Exception) { "اجرای این مرحله ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
