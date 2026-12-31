@@ -87,7 +87,7 @@ class Brain(private val context: Context) {
             "برای اطلاعات عمومی agent=search action=web_summary و query؛ خلاصه نتایج جست‌وجو برای کاربر خوانده می‌شود. " +
             "برای پخش آهنگ agent=music action=play_local و query؛ ابتدا فایل‌های صوتی گوشی جست‌وجو می‌شوند. اگر پیدا نشد، اجازه جست‌وجوی اینترنتی بگیر. " +
             "فقط اگر کاربر صریحاً جست‌وجوی اینترنتی یا دانلود خواست، agent=music action=search_web بده؛ هرگز خودکار فایل دانلود نکن. " +
-            "برای فرمان گوشی agent=device action=execute و command. برای تماس agent=contacts action=call و name. " +
+            "برای فرمان گوشی agent=device action=execute و command. روشن یا خاموش کردن اینترنت، داده همراه، وای‌فای، بلوتوث و چراغ‌قوه فرمان گوشی است و هرگز جست‌وجوی وب محسوب نمی‌شود؛ command باید متن فارسی همان فرمان باشد. فقط وقتی کاربر صریحاً دنبال پاسخ یا اطلاعات در وب است agent=search action=web_summary بده. برای تماس agent=contacts action=call و name. " +
             "برای پیام agent=messaging و action یکی از send_sms,send_telegram,send_whatsapp,send_rubika,send_bale با name و message؛ برای خواندن پیامک‌ها action=read_sms. " +
             "برای مسیر agent=navigation action=route با destination و app. برای یادداشت agent=notes action=execute با command. " +
             "اگر چند کار خواست، همه را به ترتیب در یک action_plan قرار بده؛ حداکثر ۸ کار. هیچ کار مستقلی را حذف نکن. " +
