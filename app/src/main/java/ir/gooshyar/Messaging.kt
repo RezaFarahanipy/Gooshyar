@@ -36,7 +36,7 @@ internal fun Assistant.person(name: String, then: (Contact) -> String): String {
         found.size == 1 -> ask("منظورت ${found[0].name} است؟") { if (yes(it)) then(found[0]) else "باشه، اسم را دقیق‌تر بگو" }
         else -> {
             val some = found.take(4)
-            ask("کدام؟ " + some.mapIndexed { i, c -> "${listOf("اولی", "دومی", "سومی", "چهارمی")[i]} ${context.name}" }.joinToString("، ")) { answer ->
+            ask("کدام؟ " + some.mapIndexed { i, who -> "${listOf("اولی", "دومی", "سومی", "چهارمی")[i]} ${who.name}" }.joinToString("، ")) { answer ->
                 val i = listOf("اول", "دوم", "سوم", "چهارم").indexOfFirst { it in answer }
                 if (i in some.indices) then(some[i]) else person(answer, then)
             }
