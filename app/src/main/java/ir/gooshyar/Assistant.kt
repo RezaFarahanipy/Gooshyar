@@ -233,6 +233,12 @@ class Assistant(private val c: Context) {
         if (steps.size > 1) return runSequence(steps)
         val w = t.split(' ')
         fun has(vararg k: String) = k.any { it in t }
+        Regex("^در تلگرام به (.+?) پیام بده که (.+)$").find(t)?.let {
+            return chatWith("telegram", it.groupValues[1], it.groupValues[2])
+        }
+        Regex("^در واتساپ به (.+?) پیام بده که (.+)$").find(t)?.let {
+            return chatWith("whatsapp", it.groupValues[1], it.groupValues[2])
+        }
         if (t.startsWith("جستجو آهنگ ")) {
             val query = t.removePrefix("جستجو آهنگ ").trim()
             return runCatching { MusicAgent.openWebSearch(c, query); "نتایج جست‌وجوی آهنگ «$query» را باز کردم. دانلود خودکار انجام نمی‌دهم." }
@@ -321,7 +327,7 @@ class Assistant(private val c: Context) {
         val named = Regex("(هوای|دمای|در|تو|توی|شهر) (\\S+)").findAll(t).map { it.groupValues[2] }
             .firstOrNull { it !in notCity && it !in setOf("هوا", "هوای", "شهر") }
         val name = Weather.cities.keys.firstOrNull { " $it " in " $t " } ?: named ?: city
-        weather = name to when { "پس فردا" in t -> 2; "فردا" in t -> 1; else -> 0 }
+        weather = name to when { "آخر هفته" in t -> -1; "پس فردا" in t -> 2; "فردا" in t -> 1; else -> 0 }
         return ""
     }
 
