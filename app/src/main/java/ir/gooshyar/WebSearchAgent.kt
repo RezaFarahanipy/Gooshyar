@@ -6,6 +6,13 @@ import java.net.URL
 import java.net.URLEncoder
 
 object WebSearchAgent {
+    fun openSearch(context: android.content.Context, query: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8")))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
     fun summary(query: String): String = runCatching {
         require(query.isNotBlank()) { "موضوع جست‌وجو مشخص نیست" }
         val encoded = URLEncoder.encode(query, "UTF-8")
