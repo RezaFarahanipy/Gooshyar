@@ -147,7 +147,11 @@ class MainActivity : ComponentActivity() {
                             if (channel.isBlank()) "برای این مورد، منبع تلگرام را در تنظیمات وارد کن"
                             else Weather.price(channel, lookup.query)
                         }
-                        "search" -> WebSearchAgent.summary(lookup.query)
+                        "search" -> WebSearchAgent.summary(lookup.query).also { report ->
+                            if (report.startsWith("نتیجه قابل‌خواندنی") || report.startsWith("نتوانستم خلاصه")) {
+                                runCatching { WebSearchAgent.openSearch(this@MainActivity, lookup.query) }
+                            }
+                        }
                         else -> "این بخش را اجرا نکردم"
                     })
                 }
@@ -175,6 +179,9 @@ class MainActivity : ComponentActivity() {
             live = "دارم نتیجه‌های جست‌وجو را می‌خوانم…"
             kotlin.concurrent.thread {
                 val report = WebSearchAgent.summary(search)
+                if (report.startsWith("نتیجه قابل‌خواندنی") || report.startsWith("نتوانستم خلاصه")) {
+                    runCatching { WebSearchAgent.openSearch(this@MainActivity, search) }
+                }
                 runOnUiThread { if (mine == request) { live = ""; reply(report) } }
             }
             return
