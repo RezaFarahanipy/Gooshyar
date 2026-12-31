@@ -40,7 +40,10 @@ fun splitMessage(words: List<String>, known: (String) -> Boolean): Pair<String, 
     for (size in 4 downTo 1) for (start in 0..words.size - size) {
         val part = words.subList(start, start + size)
         if (part.any { it in messageWords } || !known(part.joinToString(" "))) continue
-        val body = words.drop(start + size).dropWhile { it in messageWords }
+        // everything after "که" is the message, word for word
+        val after = words.drop(start + size)
+        val lead = after.takeWhile { it in messageWords }
+        val body = if ("که" in lead) after.drop(lead.indexOf("که") + 1) else after.drop(lead.size)
         return part.joinToString(" ") to body.joinToString(" ")
     }
     // nobody known: take what follows "به" as the name, so it can be picked by hand
