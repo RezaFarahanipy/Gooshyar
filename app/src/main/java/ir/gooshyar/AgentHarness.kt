@@ -41,9 +41,17 @@ object AgentHarness {
         fun value(key: String, fallback: String = "") = p.optString(key, fallback).trim()
         return when (call.agent) {
             "alarm" -> if (call.action in setOf("create", "set")) "آلارم ساعت ${value("time")}" else null
-            "reminder" -> if (call.action in setOf("create", "add")) "یادم بنداز ${value("date")} ${value("time")} ${value("title")}".trim() else null
+            "reminder" -> if (call.action in setOf("create", "add")) {
+                val date = when (value("date", "today")) { "tomorrow" -> "فردا"; "day_after_tomorrow" -> "پس فردا"; "today" -> "امروز"; else -> value("date") }
+                val time = value("time").takeIf { it.isNotBlank() }?.let { "ساعت $it" }.orEmpty()
+                "یادم بنداز $date $time ${value("title")}".trim()
+            } else null
             "weather" -> "هوای ${value("city")} ${when (value("date", "today")) { "tomorrow" -> "فردا"; "day_after_tomorrow" -> "پس فردا"; "week" -> "تا آخر هفته"; else -> "امروز" }}"
-            "price" -> "قیمت ${value("asset", "دلار")}"
+            "price" -> "قیمت " + when (value("asset", "dollar").lowercase()) {
+                "gold", "طلا" -> "طلا"
+                "coin", "سکه" -> "سکه"
+                else -> "دلار"
+            }
             "search" -> "جستجو کن ${value("query")}"
             "music" -> when (call.action) {
                 "play", "play_local" -> "پخش آهنگ ${value("query", value("title"))}"
