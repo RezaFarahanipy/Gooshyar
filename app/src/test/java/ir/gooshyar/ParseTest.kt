@@ -16,12 +16,16 @@ class ParseTest {
     }
 
     @Test fun multiCommandSequences() {
-        assertEquals(listOf("فردا یادم بنداز خرید کنم", "ساعت ۲۲ و ۱۰ دقیقه آلارم بذار"),
+        assertEquals(listOf("فردا یادم بنداز خرید کنم", "ساعت 22 و 10 دقیقه آلارم بذار"),
             splitCommandSequence("فردا یادم بنداز خرید کنم و ساعت ۲۲ و ۱۰ دقیقه آلارم بذار"))
         assertEquals(listOf("هوای تهران رو بگو", "قیمت دلار رو هم بگو"),
             splitCommandSequence("هوای تهران رو بگو و قیمت دلار رو هم بگو"))
         assertEquals(listOf("تایمر بیست و پنج دقیقه", "چراغ قوه رو روشن کن"),
             splitCommandSequence("تایمر بیست و پنج دقیقه بعدش چراغ قوه رو روشن کن"))
+    }
+
+    @Test fun numericClockAlarmIsNotA10MinuteTimer() {
+        assertEquals("alarm", parseCommand(normalize("آلارم ساعت ۲۲ و ۱۰ دقیقه بذار"))?.kind)
     }
 
     @Test fun calls() {
