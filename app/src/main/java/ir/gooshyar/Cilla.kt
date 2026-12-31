@@ -84,6 +84,18 @@ class Cilla(private val context: Context) {
 
 private val latin = mapOf("telegram" to "تلگرام", "whatsapp" to "واتساپ", "instagram" to "اینستاگرام",
     "youtube" to "یوتیوب", "google" to "گوگل", "chrome" to "کروم", "gemma" to "جما", "excel" to "اکسل", "wifi" to "وای فای")
+// Latin contact names used to be dropped from speech; spell them in Persian letters instead.
+private fun transliterate(word: String): String {
+    var w = word.lowercase()
+    val start = if (w.first() in "aeo") "ا" else ""
+    if (start.isNotEmpty()) w = w.drop(1)
+    for ((a, b) in listOf("sh" to "ش", "ch" to "چ", "kh" to "خ", "gh" to "ق", "zh" to "ژ", "ee" to "ی", "oo" to "و", "ou" to "و",
+        "a" to "ا", "b" to "ب", "c" to "ک", "d" to "د", "e" to "", "f" to "ف", "g" to "گ", "h" to "ه", "i" to "ی", "j" to "ج",
+        "k" to "ک", "l" to "ل", "m" to "م", "n" to "ن", "o" to "", "p" to "پ", "q" to "ق", "r" to "ر", "s" to "س", "t" to "ت",
+        "u" to "و", "v" to "و", "w" to "و", "x" to "کس", "y" to "ی", "z" to "ز")) w = w.replace(a, b)
+    return start + w
+}
+
 private val ones = listOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نُه", "ده", "یازده", "دوازده",
     "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
 private val tens = listOf("", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود")
@@ -110,7 +122,7 @@ fun sentences(text: String): List<String> {
     var t = text.replace('ي', 'ی').replace('ك', 'ک')
         .map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }.joinToString("")
     t = t.replace(Regex("[\u064B-\u065F\u0670]"), "").replace(Regex("(?<=\\d)[,٬](?=\\d{3})"), "")
-    t = t.replace(Regex("[A-Za-z]+")) { latin[it.value.lowercase()] ?: " " }
+    t = t.replace(Regex("[A-Za-z]+")) { latin[it.value.lowercase()] ?: transliterate(it.value) }
     t = t.replace(Regex("(\\d+)[.٫](\\d+)")) { "${it.groupValues[1]} ممیز ${it.groupValues[2]}" }
     t = t.replace(Regex("\\d+")) { m -> m.value.toLongOrNull()?.takeIf { m.value.length < 13 }?.let(::persianNumber)
         ?: m.value.map { persianNumber(it.digitToInt().toLong()) }.joinToString(" ") }

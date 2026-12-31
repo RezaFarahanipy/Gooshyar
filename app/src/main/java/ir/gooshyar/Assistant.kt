@@ -59,7 +59,7 @@ class Assistant(private val c: Context) {
     internal val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
     /** Short sentences that are unambiguous enough to run without asking the model. */
-    fun quick(raw: String) = isDevice(normalize(raw)) || isPlanner(normalize(raw)) ||
+    fun quick(raw: String) = parseCommand(normalize(raw)) != null || isDevice(normalize(raw)) || isPlanner(normalize(raw)) ||
         c.getSharedPreferences("macros", 0).contains(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( ?قوه)?(و| رو| را)? (روشن|خاموش)( کن)?|" +
         "صبح بخیر|سلام|تایمر .*(دقیقه|ثانیه|ساعت|ربع).*)").matches(normalize(raw))
 
@@ -77,8 +77,9 @@ class Assistant(private val c: Context) {
             Regex("(تو|توی|در) بله").containsMatchIn(t) -> "bale"
             else -> "sms"
         } }
+        val own = parseCommand(normalize(said))
         val result = try {
-            when (kind) {
+            if (own != null) run(own, normalize(said)) else when (kind) {
                 "call" -> call(a)
                 "sms" -> sms("$a که $b")
                 "read_sms" -> readSms()
@@ -183,6 +184,7 @@ class Assistant(private val c: Context) {
             return steps.split(" بعدش ", " سپس ").filter { it != t }.joinToString(". ") { command(it.trim()) }
         }
         planner(t)?.let { return it }
+        parseCommand(t)?.let { return run(it, t) }
         device(t)?.let { return it }
         extra(t)?.let { return it }
         return when {
@@ -257,13 +259,13 @@ class Assistant(private val c: Context) {
 
     private fun format(pattern: String) = SimpleDateFormat(pattern, ULocale("fa_IR@calendar=persian;numbers=latn")).format(Date())
 
-    private fun timer(t: String): String {
+    internal fun timer(t: String): String {
         val seconds = durationSeconds(t) ?: return ask("چند دقیقه؟") { timer("تایمر $it") }
         return open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر ${sayDuration(seconds)} گذاشتم")
     }
 
-    private fun alarm(t: String): String {
+    internal fun alarm(t: String): String {
         val (h, m) = clockTime(t) ?: return ask("چه ساعتی؟") { alarm("آلارم $it") }
         return open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h)
             .putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_SKIP_UI, true),
