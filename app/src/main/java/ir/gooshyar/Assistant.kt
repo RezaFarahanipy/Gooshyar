@@ -81,10 +81,8 @@ class Assistant(private val c: Context) {
             return runSequence(line.substringAfter('|').split(';').map { it.trim() }.filter { it.isNotEmpty() }).also { lastReply = it }
         }
 
-        // Prefer a deterministic interpretation of the original utterance whenever a
-        // built-in capability can handle it. The model's CMD is a fallback, not authority.
-        val direct = handle(said)
-        if (!unknown) return direct.also { lastReply = it }
+        // Structured model plans are authoritative. Never re-parse the original utterance
+        // here: doing so lets the legacy keyword router override the model's selected agent.
         unknown = false; weather = null; intro = ""; fromModel = true
 
         val p = line.split('|').map { normalize(it) }
