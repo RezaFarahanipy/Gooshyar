@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private var pendingPlan: List<AgentCall>? = null
     private var pendingPlanIndex = 0
     private var pendingPlanResults = mutableListOf<String>()
+    private var retryResumesAgentPlan = false
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
     private var persona by mutableStateOf(Persona.PARISA)
     private var resumed = false
@@ -71,10 +72,25 @@ class MainActivity : ComponentActivity() {
         assistant.retry = null
         when {
             again != null && granted.values.all { it } -> {
+                val resumePlan = retryResumesAgentPlan
+                retryResumesAgentPlan = false
                 val result = again()
-                if (result.isNotBlank()) dispatch(result, "", false)
+                if (!resumePlan && pendingPlan != null && !assistant.expecting && assistant.pickFor == null) {
+                    val plan = pendingPlan!!
+                    val next = pendingPlanIndex
+                    val results = pendingPlanResults.toMutableList().apply { if (result.isNotBlank()) add(result) }
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    runAgentPlan(plan, next, results)
+                } else if (result.isNotBlank()) dispatch(result, "", false)
             }
-            again != null -> { assistant.cancel(); reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد") }
+            again != null -> {
+                retryResumesAgentPlan = false
+                pendingPlan = null
+                pendingPlanResults.clear()
+                assistant.cancel()
+                reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد")
+            }
             granted[Manifest.permission.RECORD_AUDIO] == true -> toggle()
         }
     }
@@ -212,6 +228,7 @@ class MainActivity : ComponentActivity() {
                     pendingPlanIndex = index
                     pendingPlanResults = results
                     assistant.needed = permission!!.permissions
+                    retryResumesAgentPlan = true
                     assistant.retry = {
                         runAgentPlan(actions, index, results)
                         ""
