@@ -93,7 +93,10 @@ class AgentExecutor(
                 s("target", s("command")), s("state", s("mode")), p
             )
             "contacts" -> when (call.action) {
-                "call" -> assistant.person(s("name")) { assistant.dial(it) }
+                "call" -> {
+                    assistant.need(Manifest.permission.CALL_PHONE)
+                    assistant.person(s("name")) { assistant.dial(it) }
+                }
                 "call_last" -> assistant.callLastContact()
                 "find", "lookup", "get_number" -> {
                     val query = normalizeContactQuery(s("name"))
@@ -117,6 +120,7 @@ class AgentExecutor(
                         "send_bale" -> "bale"
                         else -> "sms"
                     }
+                    if (service == "sms") assistant.need(Manifest.permission.SEND_SMS)
                     assistant.person(s("name")) { assistant.send(service, it, s("message")) }
                 }
                 "read_sms" -> assistant.readSms()
@@ -139,7 +143,7 @@ class AgentExecutor(
         "عملیات ${call.agent}.${call.action} هنوز پیاده‌سازی نشده است"
 
     private fun createScheduledAlert(titleRaw: String, date: String, time: String, alarm: Boolean): String {
-        val title = titleRaw.ifBlank { if (alarm) "بیدارباش" else return assistant.ask("عنوان یادآوری چیست؟") { createScheduledAlert(it, date, time, alarm) } }
+        val title = titleRaw.ifBlank { if (alarm) "بیدارباش" else "یادآوری" }
         val due = if (time.isBlank()) 0L else {
             val calendar = Calendar.getInstance()
             when (date.lowercase()) {
