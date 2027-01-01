@@ -262,7 +262,8 @@ class MainActivity : ComponentActivity() {
                         }
                         "action_plan" -> {
                             said = question
-                            runAgentPlan(plan.actions)
+                            val initial = plan.response.takeIf { it.isNotBlank() }?.let { mutableListOf(it) } ?: mutableListOf()
+                            runAgentPlan(plan.actions, previous = initial)
                         }
                     }
                 } else if (text.trimStart().startsWith("{") || text.trimStart().startsWith("```")) {
