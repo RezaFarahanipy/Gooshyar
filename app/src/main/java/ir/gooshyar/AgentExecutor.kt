@@ -259,7 +259,6 @@ class AgentExecutor(
     private fun createScheduledAlert(titleRaw: String, date: String, time: String, alarm: Boolean): String {
         val title = titleRaw.ifBlank { if (alarm) "بیدارباش" else "یادآوری" }
         if (time.isBlank() && date != "today") {
-            if (Build.VERSION.SDK_INT >= 33) assistant.need(Manifest.permission.POST_NOTIFICATIONS)
             return assistant.ask("برای $date ساعت چند یادآوری کنم؟") {
                 createScheduledAlert(title, date, it.trim(), alarm)
             }
