@@ -112,7 +112,13 @@ class MainActivity : ComponentActivity() {
             onText = { s -> runOnUiThread { live = s } },
             onDone = { s -> runOnUiThread {
                 listening = false; live = ""; level = 0f; mode = Mode.THINKING
-                if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
+                if (s.isEmpty()) {
+                    assistant.cancel()
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    retryResumesAgentPlan = false
+                    mode = Mode.IDLE
+                }
                 else {
                     chat.add(0, "شما: $s")
                     said = s
