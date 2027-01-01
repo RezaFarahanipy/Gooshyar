@@ -131,6 +131,33 @@ class Assistant(private val c: Context) {
     private val sequenceReplies = mutableListOf<String>()
     internal fun takeSequenceLookups(): List<AssistantLookup> = sequenceLookups.toList().also { sequenceLookups.clear() }
 
+    /** Looks up a phone number locally. Contact names are never sent to web search. */
+    private fun findContactNumber(spokenName: String): String {
+        val queryName = spokenName.trim()
+        if (queryName.isBlank()) return "نام مخاطب را مشخص کن"
+        need(android.Manifest.permission.READ_CONTACTS)
+        val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val projection = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
+        val matches = mutableListOf<Pair<String, String>>()
+        c.contentResolver.query(uri, projection, null, null, "\${Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC")?.use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
+            val numberIndex = cursor.getColumnIndexOrThrow(Phone.NUMBER)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameIndex).orEmpty()
+                val number = cursor.getString(numberIndex).orEmpty()
+                if (normalize(name).contains(normalize(queryName))) {
+                    val item = name to number
+                    if (item !in matches) matches.add(item)
+                }
+            }
+        }
+        return when (matches.size) {
+            0 -> "در مخاطبین گوشی، «$queryName» را پیدا نکردم"
+            1 -> "\${matches[0].first}: \${matches[0].second}"
+            else -> "چند مخاطب با این نام پیدا کردم: " + matches.take(5).joinToString("؛ ") { "\${it.first}: \${it.second}" }
+        }
+    }
+
     private fun navigate(place: String, app: String): String {
         val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
             ?: return "آدرس خانه را نمی‌دانم. بگو: آدرس خانه من فلان است" else place
@@ -275,6 +302,11 @@ class Assistant(private val c: Context) {
         return when {
             has("یادداشت", "نت بردار", "بنویس که") -> note(t)
             has("پیام", "پیامک", "اس ام اس") -> if (has("بخون", "بخوان", "دارم", "جدید", "آخرین")) readSms() else sms(t)
+            has("شماره") && has("پیدا", "بده", "چنده", "بگو") -> {
+                val who = t.replace(Regex("^(شماره )"), "")
+                    .replace(Regex("( رو| را)? (پیدا کن|پیدا کنه|بده|بگو|چنده)$"), "").trim()
+                findContactNumber(who)
+            }
             has("زنگ بزن", "تماس بگیر") || (Regex("(^شماره .+| رو| را) بگیر$").containsMatchIn(t) &&
                 !has("عکس", "فیلم", "اسکرین")) -> call(t)
             has("ببند", "برو صفحه اصلی", "خارج شو") -> open(Intent(Intent.ACTION_MAIN)
