@@ -190,7 +190,9 @@ class AgentExecutor(
                         if (!assistant.yes(answer)) "حذف نکردم"
                         else {
                             task.put("done", true)
-                            Tasks.save(context, all); Tasks.schedule(context, task)
+                            Tasks.schedule(context, task)
+                            all.remove(task)
+                            Tasks.save(context, all)
                             "کار حذف شد"
                         }
                     }
