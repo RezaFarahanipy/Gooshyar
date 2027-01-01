@@ -75,7 +75,7 @@ class AgentExecutor(
                     if (result.found) result.message else assistant.ask(
                         "${result.message} اجازه می‌دهی در اینترنت جست‌وجو کنم؟"
                     ) { answer ->
-                        if (yes(answer)) runCatching {
+                        if (assistant.yes(answer)) runCatching {
                             MusicAgent.openWebSearch(context, query)
                             "نتایج جست‌وجوی آهنگ را باز کردم"
                         }.getOrElse { "باز کردن جست‌وجو ناموفق بود: ${it.message}" }
@@ -106,7 +106,7 @@ class AgentExecutor(
                     }.distinctBy { it.contactId to normalize(it.number) }
                     when {
                         matches.isEmpty() -> "مخاطبی با نام «${s("name")}» در دفترچه تلفن پیدا نکردم"
-                        else -> matches.take(6).joinToString("\\n") { "${it.name}: ${it.number}" }
+                        else -> matches.take(6).joinToString("\n") { "${it.name}: ${it.number}" }
                     }
                 }
                 else -> unsupported(call)
