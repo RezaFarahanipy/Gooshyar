@@ -2,6 +2,8 @@ package ir.gooshyar
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.provider.AlarmClock
 import android.os.Build
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -27,7 +29,20 @@ class AgentExecutor(
                 else -> unsupported(call)
             }
             "alarm" -> when (call.action) {
-                "timer" -> assistant.timer("تایمر ${s("duration")}")
+                "timer" -> {
+                    val raw = s("duration")
+                    val amount = Regex("\\d+").find(raw)?.value?.toIntOrNull()
+                        ?: throw IllegalArgumentException("مدت تایمر مشخص نیست")
+                    val seconds = when {
+                        raw.contains("hour", true) || raw.contains("ساعت") -> amount * 3600
+                        raw.contains("second", true) || raw.contains("ثانیه") -> amount
+                        else -> amount * 60
+                    }
+                    require(seconds in 1..86400) { "مدت تایمر باید بین یک ثانیه تا ۲۴ ساعت باشد" }
+                    assistant.open(Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر $raw تنظیم شد")
+                }
                 "create", "set" -> {
                     val time = s("time")
                     require(time.matches(Regex("\\d{1,2}:\\d{2}"))) { "زمان آلارم باید به شکل HH:mm باشد" }
@@ -37,7 +52,14 @@ class AgentExecutor(
                         val requested = parts[0].toInt() * 60 + parts[1].toInt()
                         val now = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
                         if (requested <= now) "این ساعت امروز گذشته است؛ زمان آینده مشخص کن"
-                        else assistant.alarm("آلارم ساعت $time")
+                        else {
+                            val parts = time.split(":")
+                            assistant.open(Intent(AlarmClock.ACTION_SET_ALARM)
+                                .putExtra(AlarmClock.EXTRA_HOUR, parts[0].toInt())
+                                .putExtra(AlarmClock.EXTRA_MINUTES, parts[1].toInt())
+                                .putExtra(AlarmClock.EXTRA_MESSAGE, s("title", "بیدارباش"))
+                                .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "آلارم ساعت $time تنظیم شد")
+                        }
                     } else createScheduledAlert(s("title", "بیدارباش"), date, time, true)
                 }
                 else -> unsupported(call)
