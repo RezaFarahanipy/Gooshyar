@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
     private var muted by mutableStateOf(false)
     private val speaker by lazy { Speaker(applicationContext) }
     private val assistant by lazy { Assistant(this) }
+    private val agentExecutor by lazy { AgentExecutor(applicationContext, assistant, ::priceChannel) }
+    private var pendingPlan: List<AgentCall>? = null
+    private var pendingPlanIndex = 0
+    private var pendingPlanResults = mutableListOf<String>()
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
     private var persona by mutableStateOf(Persona.PARISA)
     private var resumed = false
@@ -66,7 +70,10 @@ class MainActivity : ComponentActivity() {
         val again = assistant.retry
         assistant.retry = null
         when {
-            again != null && granted.values.all { it } -> dispatch(again(), "", false)
+            again != null && granted.values.all { it } -> {
+                val result = again()
+                if (result.isNotBlank()) dispatch(result, "", false)
+            }
             again != null -> { assistant.cancel(); reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد") }
             granted[Manifest.permission.RECORD_AUDIO] == true -> toggle()
         }
@@ -93,9 +100,22 @@ class MainActivity : ComponentActivity() {
                 else {
                     chat.add(0, "شما: $s")
                     said = s
-                    if (modelClarificationPending && brain.ready) { modelClarificationPending = false; think(s) }
-                    else if (brain.ready && !assistant.expecting) think(s)
-                    else dispatch(assistant.handle(s), s, true)
+                    if (assistant.expecting) {
+                        val answer = assistant.handle(s)
+                        val plan = pendingPlan
+                        if (plan != null) {
+                            val next = pendingPlanIndex
+                            val results = pendingPlanResults.toMutableList().apply { if (answer.isNotBlank()) add(answer) }
+                            pendingPlan = null
+                            pendingPlanResults.clear()
+                            runAgentPlan(plan, next, results)
+                        } else dispatch(answer, s, false)
+                    } else if (brain.ready) {
+                        modelClarificationPending = false
+                        think(s)
+                    } else {
+                        reply("برای فهم و اجرای فرمان‌ها، ابتدا مدل محلی را از تنظیمات وارد کن.")
+                    }
                 }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
@@ -199,6 +219,62 @@ class MainActivity : ComponentActivity() {
         else reply(answer)
     }
 
+
+    /**
+     * Executes typed model actions in order. No Persian-command conversion
+     * and no call to the legacy Assistant text router occurs here.
+     */
+    private fun runAgentPlan(
+        actions: List<AgentCall>,
+        startIndex: Int = 0,
+        previous: MutableList<String> = mutableListOf()
+    ) {
+        val mine = ++request
+        live = "ایجنت‌ها در حال اجرای درخواست هستند…"
+        kotlin.concurrent.thread {
+            val results = previous.toMutableList()
+            var index = startIndex
+            var permission: NeedsPermission? = null
+            while (index < actions.size) {
+                try {
+                    val result = agentExecutor.execute(actions[index])
+                    if (result.isNotBlank()) results.add(result)
+                } catch (e: NeedsPermission) {
+                    permission = e
+                    break
+                } catch (e: Exception) {
+                    results.add("اجرای ${actions[index].agent} ناموفق بود: ${e.message ?: "خطای نامشخص"}")
+                }
+                index++
+                if (assistant.expecting || assistant.pickFor != null) break
+            }
+            runOnUiThread {
+                if (mine != request) return@runOnUiThread
+                live = ""
+                if (permission != null) {
+                    pendingPlan = actions
+                    pendingPlanIndex = index
+                    pendingPlanResults = results
+                    assistant.needed = permission!!.permissions
+                    assistant.retry = {
+                        runAgentPlan(actions, index, results)
+                        ""
+                    }
+                    dispatch("", "", false)
+                } else if (assistant.expecting || assistant.pickFor != null) {
+                    pendingPlan = actions
+                    pendingPlanIndex = index
+                    pendingPlanResults = results
+                    reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
+                } else {
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    reply(results.joinToString("\n").ifBlank { "درخواست اجرا شد." })
+                }
+            }
+        }
+    }
+
     private fun think(question: String) {
         val mine = ++request
         live = "دارم درخواستت رو با مدل بررسی می‌کنم…"
@@ -228,14 +304,8 @@ class MainActivity : ComponentActivity() {
                             reply(plan.response.ifBlank { "برای انجامش یک توضیح کوتاه‌تر لازم دارم." })
                         }
                         "action_plan" -> {
-                            val commands = plan.actions.map { AgentHarness.toLegacyCommand(it) }
-                            if (commands.any { it.isNullOrBlank() }) {
-                                said = question
-                                reply("یکی از کارهای درخواستی هنوز به ابزار اجرایی وصل نیست. آن را انجام ندادم.")
-                            } else {
-                                val result = assistant.act("plan|" + commands.filterNotNull().joinToString(" ; "), question)
-                                dispatch(result, question, false)
-                            }
+                            said = question
+                            runAgentPlan(plan.actions)
                         }
                     }
                 } else if (text.trimStart().startsWith("CMD:")) {
