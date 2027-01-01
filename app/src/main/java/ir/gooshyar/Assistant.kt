@@ -221,6 +221,7 @@ class Assistant(private val c: Context) {
                 .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
             "هواپیما" in target || "airplane" in target ->
                 open(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "تنظیمات حالت پرواز باز شد؛ تغییر آن در اختیار خودت است")
+            "world_time" == target -> worldTimeAgent(parameters.optString("city"))
             "روشنایی" in target || "brightness" in target || "نور صفحه" in target -> {
                 if (!Settings.System.canWrite(c)) {
                     open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${c.packageName}")),
