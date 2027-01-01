@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
                     dispatch("", "", false)
                 } else if (assistant.expecting || assistant.pickFor != null) {
                     pendingPlan = actions
-                    pendingPlanIndex = if (assistant.pickFor != null) (index - 1).coerceAtLeast(startIndex) else index
+                    pendingPlanIndex = index
                     pendingPlanResults = results
                     if (assistant.pickFor != null) dispatch(results.joinToString("\n"), "", false)
                     else reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
