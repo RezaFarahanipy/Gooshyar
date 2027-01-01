@@ -92,6 +92,7 @@ class AgentExecutor(
                 }
                 "search_web" -> {
                     val query = s("query", s("title"))
+                    require(query.isNotBlank()) { "نام آهنگ مشخص نیست" }
                     MusicAgent.openWebSearch(context, query)
                     "نتایج جست‌وجوی آهنگ را باز کردم"
                 }
