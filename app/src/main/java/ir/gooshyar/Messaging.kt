@@ -200,10 +200,6 @@ internal fun Assistant.send(app: String, who: Contact, text: String): String = w
     }
 }
 
-internal fun Assistant.call(t: String): String = run(Command("call", words = t.split(' ')), t)
-internal fun Assistant.sms(t: String): String = run(Command("message", words = t.split(' ')), t)
-internal fun Assistant.chatWith(service: String, name: String, text: String) = person(name) { openChat(service, it, text) }
-
 internal fun Assistant.openChat(service: String, who: Contact, text: String): String {
     var n = who.number.filter { it.isDigit() || it == '+' }
     n = when { n.startsWith("+") -> n.drop(1); n.startsWith("00") -> n.drop(2); n.startsWith("0") -> "98" + n.drop(1); else -> n }
