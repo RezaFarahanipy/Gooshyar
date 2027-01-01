@@ -222,7 +222,7 @@ class AgentExecutor(
             }
             "notes" -> when (call.action) {
                 "create", "add", "save" -> assistant.saveNoteAgent(s("text", s("content")))
-                "list", "read" -> assistant.saveNoteAgent("یادداشت‌ها را بخوان")
+                "list", "read" -> assistant.readNotesAgent()
                 else -> unsupported(call)
             }
             else -> unsupported(call)
