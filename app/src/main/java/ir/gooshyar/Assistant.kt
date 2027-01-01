@@ -225,9 +225,11 @@ class Assistant(private val c: Context) {
             else -> true
         }
         return when {
-            listOf("wifi", "wi-fi", "وای فای", "وایفای", "اینترنت", "داده همراه", "دیتا", "mobile data", "hotspot", "هات اسپات", "اسپات").any { it in target } ->
-                open(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
+            listOf("wifi", "wi-fi", "وای فای", "وایفای", "اینترنت", "داده همراه", "دیتا", "mobile data", "mobile_data", "hotspot", "هات اسپات", "هات‌اسپات", "اسپات").any { it in target } -> {
+                val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
+                open(Intent(panel),
                     "پنل اینترنت باز شد. اندروید اجازه تغییر مستقیم این اتصال را به برنامه نمی‌دهد؛ وضعیت را از همین پنل تغییر بده")
+            }
             "بلوتوث" in target || "bluetooth" in target -> bluetooth(on)
             "چراغ" in target || "torch" in target || "flashlight" in target -> runCatching { torch(on) }
                 .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
