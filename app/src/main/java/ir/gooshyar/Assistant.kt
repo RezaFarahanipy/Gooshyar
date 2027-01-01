@@ -442,6 +442,12 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
+    fun answerPending(raw: String): String {
+        if (pending == null) return "درخواستی برای پاسخ‌دادن در انتظار نیست"
+        fromModel = true
+        return style(reply(raw)).also { lastReply = it }
+    }
+
     fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; priceQuery = null; webQuery = null; sequenceLookups.clear(); intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
 
     private fun reply(raw: String): String { val before = pending; val model = fromModel; return try {
