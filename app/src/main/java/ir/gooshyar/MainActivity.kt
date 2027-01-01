@@ -125,7 +125,20 @@ class MainActivity : ComponentActivity() {
     private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = picking
         val uri = result.data?.data
-        if (name != null && uri != null) reply(assistant.learn(name, uri))
+        if (name != null && uri != null) {
+            val learned = assistant.learn(name, uri)
+            val plan = pendingPlan
+            if (plan != null) {
+                val results = pendingPlanResults.toMutableList().apply { add(learned) }
+                pendingPlan = null
+                pendingPlanResults.clear()
+                runAgentPlan(plan, pendingPlanIndex, results)
+            } else reply(learned)
+        } else {
+            pendingPlan = null
+            pendingPlanResults.clear()
+            reply("انتخاب مخاطب لغو شد")
+        }
         picking = null
     }
     private var picking: String? = null
@@ -182,7 +195,8 @@ class MainActivity : ComponentActivity() {
                     results.add("اجرای ${actions[index].agent} ناموفق بود: ${e.message ?: "خطای نامشخص"}")
                 }
                 index++
-                if (assistant.expecting || assistant.pickFor != null) break
+                if (assistant.pickFor != null) { index--; break }
+                if (assistant.expecting) break
             }
             runOnUiThread {
                 if (mine != request) return@runOnUiThread
