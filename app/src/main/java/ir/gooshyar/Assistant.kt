@@ -246,13 +246,23 @@ class Assistant(private val c: Context) {
                 }
             }
             "صدا" in target || "volume" in target -> {
-                val direction = if (!on || "کم" in target || "پایین" in target) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
-                volume(direction)
+                val manager = c.getSystemService(AudioManager::class.java)
+                val requested = state.toIntOrNull()?.takeIf { it in 0..100 }
+                    ?: parameters.optInt("level", -1).takeIf { it in 0..100 }
+                if (requested != null) {
+                    val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    manager.setStreamVolume(AudioManager.STREAM_MUSIC, requested * max / 100, AudioManager.FLAG_SHOW_UI)
+                    "صدای رسانه روی $requested درصد تنظیم شد"
+                } else {
+                    val direction = if (state in setOf("down", "decrease", "کم", "پایین", "off") || !on)
+                        AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
+                    volume(direction)
+                }
             }
-            "موسیقی" in target || "آهنگ" in target || "media" in target -> when {
-                "توقف" in target || !on -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "پخش متوقف شد")
-                "بعدی" in target -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "آهنگ بعدی")
-                "قبلی" in target -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "آهنگ قبلی")
+            "موسیقی" in target || "آهنگ" in target || "media" in target -> when (state) {
+                "pause", "stop", "off", "توقف", "خاموش" -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "پخش متوقف شد")
+                "next", "بعدی" -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "آهنگ بعدی")
+                "previous", "prev", "قبلی" -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "آهنگ قبلی")
                 else -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "پخش را اجرا کردم")
             }
             target == "open_app" || "برنامه" in target || "اپلیکیشن" in target ->
