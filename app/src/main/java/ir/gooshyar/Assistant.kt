@@ -55,53 +55,12 @@ internal data class Contact(
     val title: String = ""
 )
 
-internal data class AssistantLookup(val kind: String, val query: String, val day: Int = 0)
-
 class Assistant(private val c: Context) {
     internal val context get() = c
-    internal fun audio() = c.getSystemService(AudioManager::class.java)
     var name = "رضا"
     var casual = true
-    /** True when the last sentence matched no rule, so the local model may answer it. */
-    var unknown = false
-    /** City and day (0 today) when the last sentence asked for the weather. */
-    var weather: Pair<String, Int>? = null
     var city = "تهران"
     internal val prefs get() = c.getSharedPreferences("gooshyar", 0)
-
-    /** What to look up in the price channel, when the model asked for a price. */
-    var priceQuery: String? = null
-    var webQuery: String? = null
-    private val sequenceLookups = mutableListOf<AssistantLookup>()
-    private val sequenceReplies = mutableListOf<String>()
-    internal fun takeSequenceLookups(): List<AssistantLookup> = sequenceLookups.toList().also { sequenceLookups.clear() }
-
-    /** Looks up a phone number locally. Contact names are never sent to web search. */
-    private fun findContactNumber(spokenName: String): String {
-        val queryName = spokenName.trim()
-        if (queryName.isBlank()) return "نام مخاطب را مشخص کن"
-        need(android.Manifest.permission.READ_CONTACTS)
-        val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-        val projection = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
-        val matches = mutableListOf<Pair<String, String>>()
-        c.contentResolver.query(uri, projection, null, null, "${Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC")?.use { cursor ->
-            val nameIndex = cursor.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndexOrThrow(Phone.NUMBER)
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                if (normalize(name).contains(normalize(queryName))) {
-                    val item = name to number
-                    if (item !in matches) matches.add(item)
-                }
-            }
-        }
-        return when (matches.size) {
-            0 -> "در مخاطبین گوشی، «$queryName» را پیدا نکردم"
-            1 -> "${matches[0].first}: ${matches[0].second}"
-            else -> "چند مخاطب با این نام پیدا کردم: " + matches.take(5).joinToString("؛ ") { "${it.first}: ${it.second}" }
-        }
-    }
 
     private fun navigate(place: String, app: String): String {
         val target = if (place in setOf("خانه", "خونه", "منزل")) prefs.getString("home", null)
@@ -113,41 +72,12 @@ class Assistant(private val c: Context) {
         catch (e: Exception) { open(i, "مسیر $place را باز کردم") }
     }
 
-    private fun music(query: String): String {
-        val permission = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
-            else android.Manifest.permission.READ_EXTERNAL_STORAGE
-        need(permission)
-        val local = MusicAgent.playLocal(c, query)
-        if (local.found) return local.message
-        return ask("${local.message} اگر در فایل‌های گوشی نیست، در اینترنت جست‌وجو کنم؟") {
-            if (yes(it)) {
-                runCatching { MusicAgent.openWebSearch(c, query) }.fold(
-                    { "نتایج جست‌وجوی «$query» را باز کردم. دانلود را فقط از منبع مجاز انجام بده." },
-                    { "نتوانستم جست‌وجوی آهنگ را باز کنم: ${it.message}" })
-            } else "باشه، فقط فایل‌های گوشی را بررسی کردم و چیزی پخش نکردم."
-        }
-    }
-    /** Said before the weather report (used by the morning briefing). */
-    var intro = ""
-    private var fromModel = false
-    private var lastReply = ""
-
     fun greeting(): String {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val time = when (hour) { in 5..11 -> "صبح بخیر"; in 12..16 -> "ظهر بخیر"; in 17..20 -> "عصر بخیر"; else -> "شب بخیر" }
         return if (casual) "سلام $name جان، $time! خوبی؟ چه خبر؟" else "سلام جناب $name، $time. در خدمتم."
     }
 
-    /** Turns the formal replies into everyday speech. Only whole verb phrases, so quoted text stays as it is. */
-    private fun style(s: String): String {
-        if (!casual) return s
-        return listOf("را گذاشتم" to "رو گذاشتم", "را باز کردم" to "رو باز کردم", "را فرستادم" to "رو فرستادم",
-            "روشن شد" to "روشن شد رفت", "درصد است" to "درصده", "دقیقه است" to "دقیقه‌ست", "میلادی است" to "میلادیه",
-            "قمری است" to "قمریه", "مانده است" to "مونده", "خالی است" to "خالیه", "می‌شود" to "می‌شه",
-            "نمی‌شود" to "نمی‌شه", "متوجه نشدم" to "نفهمیدم", "داده نشده است" to "ندادی", "چه کسی" to "کی",
-            "چیست" to "چیه", "کدام" to "کدوم", "نتوانستم" to "نتونستم", "می‌توانم" to "می‌تونم")
-            .fold(s) { acc, (a, b) -> acc.replace(a, b) }
-    }
     private var pending: ((String) -> String)? = null
     /** True when the last answer was a question, so the app should listen again. */
     val expecting get() = pending != null
@@ -162,13 +92,7 @@ class Assistant(private val c: Context) {
     internal fun open(i: Intent, ok: String) = try { c.startActivity(i); ok }
         catch (e: Exception) { "برنامه‌ای برای این کار پیدا نشد" }
 
-    fun answerPending(raw: String): String {
-        if (pending == null) return "درخواستی برای پاسخ‌دادن در انتظار نیست"
-        fromModel = true
-        return style(reply(raw)).also { lastReply = it }
-    }
-
-    /** Answers only an outstanding agent confirmation/question. It never routes a new command. */
+    /** Answers only an outstanding agent question. It never routes a new command. */
     fun answerPending(raw: String): String {
         val before = pending ?: return "در حال حاضر پرسش بازی وجود ندارد"
         val answer = normalize(raw)
@@ -188,142 +112,6 @@ class Assistant(private val c: Context) {
         }
     }
 
-    private fun runSequence(steps: List<String>, resume: Boolean = false): String {
-        if (!resume) { sequenceLookups.clear(); sequenceReplies.clear() }
-        for ((index, step) in steps.withIndex()) {
-            unknown = false; weather = null; priceQuery = null; webQuery = null
-            val answer = try { command(step, splitSequence = false) }
-            catch (e: NeedsPermission) {
-                needed = e.permissions
-                retry = { runSequence(steps.drop(index), resume = true) }
-                ""
-            } catch (e: SecurityException) { "مجوز این کار داده نشده است" }
-              catch (e: Exception) { "اجرای این مرحله ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
-            weather?.let { sequenceLookups.add(AssistantLookup("weather", it.first, it.second)) }
-            priceQuery?.let { sequenceLookups.add(AssistantLookup("price", it)) }
-            webQuery?.let { sequenceLookups.add(AssistantLookup("search", it)) }
-            if (answer.isNotBlank()) sequenceReplies.add(answer)
-            if (needed != null) break
-        }
-        unknown = false
-        return sequenceReplies.joinToString("؛ ")
-    }
-
-    private fun command(t: String, splitSequence: Boolean = true): String {
-        if (splitSequence) {
-            val steps = splitCommandSequence(t)
-            if (steps.size > 1) return runSequence(steps)
-        }
-        val w = t.split(' ')
-        fun has(vararg k: String) = k.any { it in t }
-        Regex("^در تلگرام به (.+?) پیام بده که (.+)$").find(t)?.let {
-            return chatWith("telegram", it.groupValues[1], it.groupValues[2])
-        }
-        Regex("^در واتساپ به (.+?) پیام بده که (.+)$").find(t)?.let {
-            return chatWith("whatsapp", it.groupValues[1], it.groupValues[2])
-        }
-        if (t.startsWith("جستجو آهنگ ")) {
-            val query = t.removePrefix("جستجو آهنگ ").trim()
-            return runCatching { MusicAgent.openWebSearch(c, query); "نتایج جست‌وجوی آهنگ «$query» را باز کردم. دانلود خودکار انجام نمی‌دهم." }
-                .getOrElse { "نتوانستم جست‌وجوی آهنگ را باز کنم." }
-        }
-        if (t.startsWith("جستجو کن ")) { webQuery = t.removePrefix("جستجو کن ").trim(); return "" }
-        if (has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار")) {
-            val query = t.replace(Regex("^(پخش )?(آهنگ|موزیک)"), "")
-                .replace(Regex("(رو )?(پخش کن|پخش|بذار|بزار)$"), "").trim()
-            return music(query)
-        }
-        if (has("قیمت دلار", "نرخ دلار", "دلار چند", "قیمت طلا", "نرخ طلا", "قیمت سکه", "قیمت ارز")) {
-            priceQuery = when { "طلا" in t -> "طلا"; "سکه" in t -> "سکه"; else -> "دلار" }
-            return ""
-        }
-        if (has("دوباره بگو", "تکرار کن", "چی گفتی")) return lastReply.ifEmpty { "هنوز چیزی نگفتم" }
-        if (t.split(' ').any { it in setOf("هوا", "هوای", "هواشناسی", "هواش", "دما", "دمای", "بارون", "باران", "بارندگی") } &&
-            listOf("پیام", "یادداشت").none { it in t }) return askWeather(t)
-        if (t.startsWith("شهر من")) {
-            val n = t.removePrefix("شهر من").removeSuffix(" است").removeSuffix(" هست").trim()
-            if (n.isNotEmpty()) {
-                city = n; c.getSharedPreferences("gooshyar", 0).edit().putString("city", n).apply()
-                return "شهرت را $n گذاشتم"
-            }
-        }
-        // the user's own command: run its steps one after another
-        c.getSharedPreferences("macros", 0).getString(t, null)?.let { steps ->
-            return steps.split(" بعدش ", " سپس ").filter { it != t }.joinToString(". ") { command(it.trim()) }
-        }
-        planner(t)?.let { return it }
-        parseCommand(t)?.let { return run(it, t) }
-        device(t)?.let { return it }
-        extra(t)?.let { return it }
-        return when {
-            has("یادداشت", "نت بردار", "بنویس که") -> note(t)
-            has("پیام", "پیامک", "اس ام اس") -> if (has("بخون", "بخوان", "دارم", "جدید", "آخرین")) readSms() else sms(t)
-            has("شماره") && has("پیدا", "بده", "چنده", "بگو") -> {
-                val who = t.replace(Regex("^(شماره )"), "")
-                    .replace(Regex("( رو| را)? (پیدا کن|پیدا کنه|بده|بگو|چنده)$"), "").trim()
-                findContactNumber(who)
-            }
-            has("زنگ بزن", "تماس بگیر") || (Regex("(^شماره .+| رو| را) بگیر$").containsMatchIn(t) &&
-                !has("عکس", "فیلم", "اسکرین")) -> call(t)
-            has("ببند", "برو صفحه اصلی", "خارج شو") -> open(Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "برگشتم به صفحه‌ی اصلی")
-            "تایمر" in w -> timer(t)
-            has("بیدارم", "آلارم", "زنگ ساعت") -> alarm(t)
-            has("چراغ") -> torch(!has("خاموش"))
-            has("ساعت چند", "ساعت چنده") -> format("'ساعت' H 'و' m 'دقیقه است'")
-            has("چندمه", "چندم است", "تاریخ", "امروز چه روزی") -> format("'امروز' EEEE d MMMM y")
-            has("باتری", "شارژ") -> "باتری ${c.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} درصد است"
-            has("صدا رو زیاد", "صدا را زیاد", "صداشو زیاد", "بلندتر") -> volume(AudioManager.ADJUST_RAISE)
-            has("صدا رو کم", "صدا را کم", "صداشو کم", "آروم تر") -> volume(AudioManager.ADJUST_LOWER)
-            has("آهنگ بعدی", "بعدی رو پخش") -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "رفتم بعدی")
-            has("آهنگ قبلی") -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "رفتم قبلی")
-            has("آهنگ رو قطع", "موزیک رو قطع", "متوقف کن", "نگه دار") -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "متوقف شد")
-            has("آهنگ", "موزیک") && has("پخش", "بذار", "بزار") -> {
-                val query = t.replace(Regex("^(پخش )?(آهنگ|موزیک)"), "")
-                    .replace(Regex("(رو )?(پخش کن|پخش|بذار|بزار)$"), "").trim()
-                music(query)
-            }
-            has("مسیر", "ببرم به", "آدرس") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" +
-                Uri.encode(w.filterNot { it in setOf("مسیر", "یابی", "مسیریابی", "آدرس", "رو", "به", "تا", "کن", "بده", "نشون", "منو", "ببرم") }.joinToString(" ")))), "نقشه را باز کردم")
-            has("وای فای", "وایفای", "اینترنت") -> open(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY
-                else Settings.ACTION_WIFI_SETTINGS), "اندروید اجازه‌ی تغییر مستقیم نمی‌دهد. کلیدش را بزن")
-            has("بلوتوث") -> bluetooth(!has("خاموش"))
-            has("اسکرین", "از صفحه", "عکس صفحه") -> "عکس گرفتن از صفحه فعلا از من بر نمی‌آید. دکمه‌ی خاموش و کم کردن صدا را با هم بزن"
-            has("دوربین", "عکس بگیر") -> open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "دوربین باز شد")
-            has("جستجو", "سرچ") -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" +
-                Uri.encode(w.filterNot { it in setOf("جستجو", "سرچ", "کن") }.joinToString(" ")))), "در حال جستجو")
-            has("باز کن", "اجرا کن") -> app(w.filterNot { it in setOf("باز", "اجرا", "کن", "رو", "را", "برنامه", "لطفا", "برام", "واسم", "برای", "من", "میشه") }.joinToString(" "))
-            has("اسم من") -> { val n = t.substringAfter("اسم من").removeSuffix(" است").removeSuffix(" هست").trim()
-                if (n.isEmpty()) "اسم تو $name است" else { name = n; c.getSharedPreferences("gooshyar", 0).edit().putString("name", n).apply(); "از این به بعد $n صدایت می‌کنم" } }
-            has("سلام") -> greeting()
-            has("حالت چطور", "خوبی", "چطوری") -> if (casual) "قربونت $name جان، عالی‌ام! تو چطوری؟" else "سپاسگزارم، خوبم. امیدوارم شما هم خوب باشید."
-            has("خداحافظ", "شب بخیر") -> if (casual) "فعلا $name جان، مواظب خودت باش" else "خدانگهدار"
-            has("اسمت چیه", "تو کی هستی") -> "من گوشیارم، دستیار صوتی تو"
-            has("ممنون", "مرسی") -> "خواهش می‌کنم"
-            has("چه کار", "چیکار", "کمک") -> "می‌توانم تماس بگیرم، پیام بفرستم، یادداشت بردارم، آلارم و تایمر بگذارم، برنامه باز کنم، موسیقی و صدا را کنترل کنم و مسیر نشان بدهم"
-            else -> { unknown = true; "این را هنوز بلد نیستم. بگو چه کارهایی بلدی" }
-        }
-    }
-
-    private fun briefing(): String {
-        val file = File(c.filesDir, "notes.json")
-        val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
-        val last = if (notes.length() == 0) "یادداشتی نداری." else "آخرین یادداشت: ${notes.getString(notes.length() - 1)}."
-        intro = (if (casual) "صبح بخیر $name جان! " else "صبح بخیر جناب $name. ") +
-            format("'امروز' EEEE d MMMM، 'ساعت' H 'و' m 'دقیقه است. '") + last + " " + dayReport() + " "
-        weather = city to 0
-        return ""
-    }
-
-    private fun askWeather(t: String): String {
-        val notCity = setOf("امروز", "فردا", "پس", "الان", "چطوره", "چطور", "چند", "چقدره", "چیه", "ما", "اینجا", "خوبه", "هست")
-        val named = Regex("(هوای|دمای|در|تو|توی|شهر) (\\S+)").findAll(t).map { it.groupValues[2] }
-            .firstOrNull { it !in notCity && it !in setOf("هوا", "هوای", "شهر") }
-        val name = Weather.cities.keys.firstOrNull { " $it " in " $t " } ?: named ?: city
-        weather = name to when { "آخر هفته" in t -> -1; "پس فردا" in t -> 2; "فردا" in t -> 1; else -> 0 }
-        return ""
-    }
-
     private fun bluetooth(on: Boolean): String {
         val adapter = c.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
             ?: return "این گوشی بلوتوث ندارد"
@@ -333,8 +121,6 @@ class Assistant(private val c: Context) {
         return if (on) open(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "برای روشن شدن، اجازه را تایید کن")
         else open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "خاموش کردن را اندروید به من اجازه نمی‌دهد. کلیدش را بزن")
     }
-
-    private fun format(pattern: String) = SimpleDateFormat(pattern, ULocale("fa_IR@calendar=persian;numbers=latn")).format(Date())
 
     internal fun timer(t: String): String {
         val seconds = durationSeconds(t) ?: return ask("چند دقیقه؟") { timer("تایمر $it") }
@@ -386,22 +172,6 @@ class Assistant(private val c: Context) {
             "از این به بعد «$spoken» یعنی $who. دوباره بگو تا انجامش بدهم"
         }
     } ?: "مخاطبی انتخاب نشد"
-
-    private fun app(name: String): String {
-        val known = mapOf("تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "نشان" to "neshan", "روبیکا" to "resaneh1", "بله" to "ir.nasim", "ایکس" to "com.twitter", "توییتر" to "com.twitter", "تویتر" to "com.twitter", "بلد" to "balad", "واتساپ" to "whatsapp", "واتس اپ" to "whatsapp",
-            "اینستاگرام" to "instagram", "اینستا" to "instagram", "یوتیوب" to "youtube", "کروم" to "chrome",
-            "تنظیمات" to "settings", "گالری" to "gallery", "ماشین حساب" to "calculator", "تقویم" to "calendar")
-        if (name.isBlank()) return ask("کدام برنامه؟") { app(it) }
-        val key = known[name] ?: name
-        val pm = c.packageManager
-        val found = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull {
-            normalize(it.loadLabel(pm).toString()).contains(name) || it.activityInfo.packageName.contains(key, true) ||
-                it.loadLabel(pm).toString().contains(key, true) ||
-                (key == "telegram" && it.activityInfo.packageName.contains("challegram"))
-        } ?: run { unknown = true; return "برنامه‌ی $name را پیدا نکردم" }
-        val i = pm.getLaunchIntentForPackage(found.activityInfo.packageName) ?: return "نتوانستم بازش کنم"
-        return open(i, "$name را باز کردم")
-    }
 
     private fun volume(direction: Int): String {
         c.getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
