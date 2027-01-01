@@ -39,7 +39,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val manager = c.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("remind", "یادآوری", NotificationManager.IMPORTANCE_HIGH))
         manager.notify(task.getInt("id"), Notification.Builder(c, "remind").setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("یادآوری گوشیار").setContentText(task.getString("title")).setAutoCancel(true)
+            .setContentTitle(if (task.optString("kind") == "alarm") "بیدارباش گوشیار" else "یادآوری گوشیار").setContentText(task.getString("title")).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build())
         val repeat = task.optLong("repeat")
