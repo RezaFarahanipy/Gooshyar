@@ -151,19 +151,30 @@ private fun <T> Choice(title: String, options: List<Pair<T, String>>, selected: 
 fun SettingsSheet(
     initialName: String, initialCasual: Boolean, theme: ThemeChoice, hasModel: Boolean,
     onTheme: (ThemeChoice) -> Unit, onPickModel: () -> Unit, onSave: (String, Boolean) -> Unit, onClose: () -> Unit,
-    floating: Boolean, onFloating: () -> Unit, channel: String, onChannel: (String) -> Unit, onPickVoice: () -> Unit
+    floating: Boolean, onFloating: () -> Unit, channel: String, onChannel: (String) -> Unit,
+    goldChannel: String, onGoldChannel: (String) -> Unit, coinChannel: String, onCoinChannel: (String) -> Unit,
+    onPickVoice: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var casual by remember { mutableStateOf(initialCasual) }
     var priceChannel by remember { mutableStateOf(channel) }
+    var goldPriceChannel by remember { mutableStateOf(goldChannel) }
+    var coinPriceChannel by remember { mutableStateOf(coinChannel) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             OutlinedTextField(name, { name = it }, label = { Text("اسم کوچک شما") }, singleLine = true,
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(priceChannel, { priceChannel = it; onChannel(it) }, label = { Text("کانال عمومی قیمت دلار (@...)") },
+            Text("منابع اختصاصی اطلاعات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(priceChannel, { priceChannel = it; onChannel(it) }, label = { Text("کانال تلگرام قیمت دلار (@... یا t.me/...)") },
                 singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(goldPriceChannel, { goldPriceChannel = it; onGoldChannel(it) }, label = { Text("کانال تلگرام قیمت طلا") },
+                singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(coinPriceChannel, { coinPriceChannel = it; onCoinChannel(it) }, label = { Text("کانال تلگرام قیمت سکه") },
+                singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            Text("اگر منبع طلا یا سکه خالی باشد، گوشیار از کانال دلار استفاده نمی‌کند؛ برای جلوگیری از اعلام قیمت اشتباه.", 
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Choice("لحن گفتگو", listOf(true to "خودمونی", false to "اداری"), casual) { casual = it }
             Choice("ظاهر", ThemeChoice.entries.map { it to it.title }, theme, onTheme)
             OutlinedButton(onClick = onPickModel, modifier = Modifier.fillMaxWidth().height(52.dp)) {

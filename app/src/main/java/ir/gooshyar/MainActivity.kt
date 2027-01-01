@@ -39,6 +39,11 @@ class MainActivity : ComponentActivity() {
     private var muted by mutableStateOf(false)
     private val speaker by lazy { Speaker(applicationContext) }
     private val assistant by lazy { Assistant(this) }
+    private val agentExecutor by lazy { AgentExecutor(applicationContext, assistant, ::priceChannel) }
+    private var pendingPlan: List<AgentCall>? = null
+    private var pendingPlanIndex = 0
+    private var pendingPlanResults = mutableListOf<String>()
+    private var retryResumesAgentPlan = false
     private val prefs by lazy { getSharedPreferences("gooshyar", MODE_PRIVATE) }
     private var persona by mutableStateOf(Persona.PARISA)
     private var resumed = false
@@ -59,14 +64,33 @@ class MainActivity : ComponentActivity() {
         if (uri != null) brain.import(uri) { s -> runOnUiThread { live = s } }
     }
     private var settings by mutableStateOf(false)
+    private var modelClarificationPending = false
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val again = assistant.retry
         assistant.retry = null
         when {
-            again != null && granted.values.all { it } -> dispatch(again(), "", false)
-            again != null -> { assistant.cancel(); reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد") }
+            again != null && granted.values.all { it } -> {
+                val resumePlan = retryResumesAgentPlan
+                retryResumesAgentPlan = false
+                val result = again()
+                if (!resumePlan && pendingPlan != null && !assistant.expecting && assistant.pickFor == null) {
+                    val plan = pendingPlan!!
+                    val next = pendingPlanIndex
+                    val results = pendingPlanResults.toMutableList().apply { if (result.isNotBlank()) add(result) }
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    runAgentPlan(plan, next, results)
+                } else if (result.isNotBlank()) dispatch(result, "", false)
+            }
+            again != null -> {
+                retryResumesAgentPlan = false
+                pendingPlan = null
+                pendingPlanResults.clear()
+                assistant.cancel()
+                reply("بدون این مجوز نمی‌توانم. از تنظیمات گوشی هم می‌شود آن را داد")
+            }
             granted[Manifest.permission.RECORD_AUDIO] == true -> toggle()
         }
     }
@@ -79,7 +103,7 @@ class MainActivity : ComponentActivity() {
         }
         speaker.stop()
         request++
-        brain.cancel()
+        // Starting microphone capture must not cancel an in-flight model generation.
         listening = true
         live = ""
         mode = Mode.LISTENING
@@ -88,12 +112,37 @@ class MainActivity : ComponentActivity() {
             onText = { s -> runOnUiThread { live = s } },
             onDone = { s -> runOnUiThread {
                 listening = false; live = ""; level = 0f; mode = Mode.THINKING
-                if (s.isEmpty()) { assistant.cancel(); mode = Mode.IDLE }
+                if (s.isEmpty()) {
+                    assistant.cancel()
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    retryResumesAgentPlan = false
+                    mode = Mode.IDLE
+                }
                 else {
                     chat.add(0, "شما: $s")
                     said = s
-                    if (brain.ready && !assistant.expecting && !assistant.quick(s)) think(s)
-                    else dispatch(assistant.handle(s), s, true)
+                    if (assistant.expecting) {
+                        val answer = assistant.answerPending(s)
+                        val plan = pendingPlan
+                        if (plan != null) {
+                            if (assistant.expecting || assistant.pickFor != null) {
+                                if (answer.isNotBlank()) pendingPlanResults.add(answer)
+                                dispatch(answer, s, false)
+                            } else {
+                                val next = pendingPlanIndex
+                                val results = pendingPlanResults.toMutableList().apply { if (answer.isNotBlank()) add(answer) }
+                                pendingPlan = null
+                                pendingPlanResults.clear()
+                                runAgentPlan(plan, next, results)
+                            }
+                        } else dispatch(answer, s, false)
+                    } else if (brain.ready) {
+                        modelClarificationPending = false
+                        think(s)
+                    } else {
+                        reply("برای فهم و اجرای فرمان‌ها، ابتدا مدل محلی را از تنظیمات وارد کن.")
+                    }
                 }
             } },
             onError = { m -> runOnUiThread { listening = false; live = ""; level = 0f; mode = Mode.IDLE; chat.add(0, m) } },
@@ -103,16 +152,41 @@ class MainActivity : ComponentActivity() {
     private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = picking
         val uri = result.data?.data
-        if (name != null && uri != null) reply(assistant.learn(name, uri))
+        if (name != null && uri != null) {
+            val learned = assistant.learn(name, uri)
+            val plan = pendingPlan
+            if (plan != null) {
+                val results = pendingPlanResults.toMutableList().apply { add(learned) }
+                pendingPlan = null
+                pendingPlanResults.clear()
+                runAgentPlan(plan, pendingPlanIndex, results)
+            } else reply(learned)
+        } else {
+            pendingPlan = null
+            pendingPlanResults.clear()
+            reply("انتخاب مخاطب لغو شد")
+        }
         picking = null
     }
     private var picking: String? = null
 
+    private fun priceChannel(asset: String): String {
+        val key = when {
+            asset.contains("طلا", true) || asset.equals("gold", true) -> "channel_gold"
+            asset.contains("سکه", true) || asset.equals("coin", true) -> "channel_coin"
+            else -> "channel_dollar"
+        }
+        return if (key == "channel_dollar") prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: prefs.getString("channel", "").orEmpty()
+            else prefs.getString(key, "").orEmpty()
+    }
+
+    /** UI boundary for permission requests and contact picking only. Agent execution is handled by AgentExecutor. */
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
         assistant.pickFor?.let {
             assistant.pickFor = null
             picking = it
             contactPicker.launch(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            return
         }
         assistant.needed?.let {
             assistant.needed = null
@@ -120,66 +194,110 @@ class MainActivity : ComponentActivity() {
             permissions.launch(arrayOf(*it))
             return
         }
-        val price = assistant.priceQuery
-        if (price != null) {
-            assistant.priceQuery = null
-            val channel = prefs.getString("channel", "").orEmpty()
-            if (channel.isEmpty()) { reply("اول آدرس کانال قیمت را در تنظیمات بنویس"); return }
-            val mine = ++request
-            live = "دارم قیمت را می‌خوانم…"
-            kotlin.concurrent.thread {
-                val report = Weather.price(channel, price)
-                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
+        if (answer.isNotBlank()) reply(answer)
+    }
+
+    /**
+     * Executes typed model actions in order. No Persian-command conversion
+     * and no call to the legacy Assistant text router occurs here.
+     */
+    private fun runAgentPlan(
+        actions: List<AgentCall>,
+        startIndex: Int = 0,
+        previous: MutableList<String> = mutableListOf()
+    ) {
+        val mine = ++request
+        live = "ایجنت‌ها در حال اجرای درخواست هستند…"
+        kotlin.concurrent.thread {
+            val results = previous.toMutableList()
+            var index = startIndex
+            var permission: NeedsPermission? = null
+            while (index < actions.size) {
+                try {
+                    val result = agentExecutor.execute(actions[index])
+                    if (result.isNotBlank()) results.add(result)
+                } catch (e: NeedsPermission) {
+                    permission = e
+                    break
+                } catch (e: Exception) {
+                    results.add("اجرای ${actions[index].agent} ناموفق بود: ${e.message ?: "خطای نامشخص"}")
+                }
+                index++
+                if (assistant.pickFor != null) { index--; break }
+                if (assistant.expecting) break
             }
-            return
+            runOnUiThread {
+                if (mine != request) return@runOnUiThread
+                live = ""
+                if (permission != null) {
+                    pendingPlan = actions
+                    pendingPlanIndex = index
+                    pendingPlanResults = results
+                    assistant.needed = permission!!.permissions
+                    retryResumesAgentPlan = true
+                    assistant.retry = {
+                        runAgentPlan(actions, index, results)
+                        ""
+                    }
+                    dispatch("", "", false)
+                } else if (assistant.expecting || assistant.pickFor != null) {
+                    pendingPlan = actions
+                    pendingPlanIndex = index
+                    pendingPlanResults = results
+                    if (assistant.pickFor != null) dispatch(results.joinToString("\n"), "", false)
+                    else reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
+                } else {
+                    pendingPlan = null
+                    pendingPlanResults.clear()
+                    reply(results.joinToString("\n").ifBlank { "درخواست اجرا شد." })
+                }
+            }
         }
-        val weather = assistant.weather
-        if (weather != null) {
-            val mine = ++request
-            live = "دارم هوا را می‌پرسم…"
-            val intro = assistant.intro
-            kotlin.concurrent.thread {
-                val report = Weather.report(weather.first, weather.second)
-                runOnUiThread { if (mine == request) { live = ""; reply(intro + report) } }
-            }
-        } else if (assistant.unknown && useModel && brain.ready) think(said)
-        else reply(answer)
     }
 
     private fun think(question: String) {
         val mine = ++request
-        live = "دارم فکر می‌کنم…"
-        val voice = if (muted) null else speaker.begin()
-        var upTo = 0
-        val started: () -> Unit = { runOnUiThread { if (!listening && mine == request) mode = Mode.SPEAKING } }
-        val loud: (Float) -> Unit = { v -> runOnUiThread { if (!listening) level = v } }
+        live = "دارم درخواستت رو با مدل بررسی می‌کنم…"
         brain.ask(question, assistant.name, assistant.casual,
-            onPartial = { s -> runOnUiThread {
-                if (mine == request && !"CMD:".startsWith(s.take(4))) {
-                    live = s
-                    // read each sentence as soon as it is written
-                    val end = s.indexOfLast { it in ".!؟?\n" } + 1
-                    if (voice != null && end > upTo) { speaker.speak(voice, s.substring(upTo, end), started, loud); upTo = end }
-                }
+            onPartial = { _ -> runOnUiThread {
+                if (mine == request) live = "دارم درخواستت رو با مدل بررسی می‌کنم…"
             } },
             onDone = { text, stats -> runOnUiThread {
-                if (mine == request) {
-                    live = ""
-                    if (text.isEmpty()) {
-                        chat.add(0, "مدل جواب نداد: $stats")
-                        dispatch(assistant.handle(question), question, false)
-                    } else
-                    if (text.startsWith("CMD:")) {
-                        val command = text.removePrefix("CMD:").trim().lineSequence().first()
-                        dispatch(assistant.act(command, question), command, false)
-                    } else {
-                        brain.remember(question, text, true); said = ""
-                        chat.add(0, text)
-                        if (voice == null) { mode = Mode.IDLE; followUp() } else {
-                            if (text.length > upTo) speaker.speak(voice, text.substring(upTo), started, loud)
-                            speaker.finish { runOnUiThread { if (!listening && mine == request) { mode = Mode.IDLE; level = 0f; followUp() } } }
+                if (mine != request) return@runOnUiThread
+                live = ""
+                if (text.isBlank()) {
+                    said = question
+                    reply("مدل نتونست درخواست رو تحلیل کنه: $stats")
+                    return@runOnUiThread
+                }
+
+                val plan = AgentHarness.parse(text)
+                if (plan != null) {
+                    when (plan.type) {
+                        "chat" -> {
+                            said = question
+                            reply(plan.response.ifBlank { "متوجه شدم." })
+                        }
+                        "clarify" -> {
+                            modelClarificationPending = true
+                            said = question
+                            reply(plan.response.ifBlank { "برای انجامش یک توضیح کوتاه‌تر لازم دارم." })
+                        }
+                        "action_plan" -> {
+                            said = question
+                            val initial = plan.response.takeIf { it.isNotBlank() }?.let { mutableListOf(it) } ?: mutableListOf()
+                            runAgentPlan(plan.actions, previous = initial)
                         }
                     }
+                } else if (text.trimStart().startsWith("{") || text.trimStart().startsWith("```")) {
+                    // Some Gemma builds use alternate chat field names or wrap JSON in Markdown.
+                    val naturalAnswer = AgentHarness.extractText(text)
+                    said = question
+                    reply(naturalAnswer ?: "خروجی مدل با قالب مورد انتظار سازگار نبود. لطفاً دوباره تلاش کن.")
+                } else {
+                    // Natural language is a valid conversational answer, not a failed command.
+                    said = question
+                    reply(text.trim())
                 }
             } })
     }
@@ -200,7 +318,7 @@ class MainActivity : ComponentActivity() {
 
     /** After a question, listen again without a touch. */
     private fun followUp() {
-        if (assistant.expecting && resumed) window.decorView.postDelayed({ if (!listening && resumed && assistant.expecting) toggle() }, 300)
+        if ((assistant.expecting || modelClarificationPending) && resumed) window.decorView.postDelayed({ if (!listening && resumed && (assistant.expecting || modelClarificationPending)) toggle() }, 300)
     }
 
     override fun onResume() {
@@ -266,7 +384,11 @@ class MainActivity : ComponentActivity() {
                     floating = prefs.getBoolean("floating", false),
                     onFloating = { settings = false; toggleFloating() },
                     channel = prefs.getString("channel", "").orEmpty(),
-                    onChannel = { prefs.edit().putString("channel", it.trim().substringAfterLast('/').removePrefix("@")).apply() })
+                    onChannel = { prefs.edit().putString("channel", it.trim()).putString("channel_dollar", it.trim()).apply() },
+                    goldChannel = prefs.getString("channel_gold", "").orEmpty(),
+                    onGoldChannel = { prefs.edit().putString("channel_gold", it.trim()).apply() },
+                    coinChannel = prefs.getString("channel_coin", "").orEmpty(),
+                    onCoinChannel = { prefs.edit().putString("channel_coin", it.trim()).apply() })
             }
         }
         if (savedInstanceState == null) {

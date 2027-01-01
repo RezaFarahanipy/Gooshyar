@@ -4,6 +4,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
+import java.io.IOException
 import kotlin.math.roundToInt
 
 /** Forecast from open-meteo.com (no key needed). Call from a background thread. */
@@ -17,8 +20,18 @@ object Weather {
 
     private fun get(url: String): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000; c.readTimeout = 8000
-        try { return JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+        c.connectTimeout = 12000; c.readTimeout = 12000
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", "Gooshyar-Android/1.0")
+        c.setRequestProperty("Accept", "application/json")
+        try {
+            c.connect()
+            val status = c.responseCode
+            val stream = if (status in 200..299) c.inputStream else c.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IOException("HTTP $status: " + body.take(120))
+            return JSONObject(body)
+        } finally { c.disconnect() }
     }
 
     private fun sky(code: Int) = when (code) {
@@ -52,17 +65,62 @@ object Weather {
             "هوای $city $label ${sky(at("weather_code"))} است.$now بیشترین دما ${at("temperature_2m_max")} و کمترین " +
                 "${at("temperature_2m_min")} درجه، احتمال بارش ${at("precipitation_probability_max")} درصد."
         }
-    } catch (e: Exception) { "نتوانستم هواشناسی را بگیرم. اینترنت را بررسی کن" }
+    } catch (e: UnknownHostException) { "به سرویس هواشناسی وصل نشدم؛ نام دامنه پیدا نشد. اتصال یا محدودیت دسترسی به Open-Meteo را بررسی کن" }
+      catch (e: SocketTimeoutException) { "سرویس هواشناسی پاسخ نداد؛ زمان اتصال تمام شد. کمی بعد دوباره امتحان کن" }
+      catch (e: Exception) { "خطا در دریافت هواشناسی: " + (e.message?.take(120) ?: e.javaClass.simpleName) }
 
-    /** Latest post about [query] on a public Telegram channel's web page. */
+    private fun channelName(raw: String): String = raw.trim().substringBefore('?').trimEnd('/')
+        .substringAfterLast('/').removePrefix("@").removePrefix("s/").trim()
+
+    private fun telegramPosts(html: String): List<String> {
+        val out = mutableListOf<String>()
+        val marker = "tgme_widget_message_text"
+        var from = 0
+        val tags = Regex("""(?is)</?div\b[^>]*>""")
+        while (true) {
+            val found = html.indexOf(marker, from, ignoreCase = true)
+            if (found < 0) break
+            val open = html.lastIndexOf("<div", found, ignoreCase = true)
+            val end = html.indexOf('>', found)
+            if (open < 0 || end < 0) { from = found + marker.length; continue }
+            var depth = 1
+            var cursor = end + 1
+            var bodyEnd = -1
+            for (tag in tags.findAll(html, cursor)) {
+                if (tag.value.startsWith("</")) depth-- else depth++
+                if (depth == 0) { bodyEnd = tag.range.first; cursor = tag.range.last + 1; break }
+            }
+            if (bodyEnd < 0) break
+            val raw = html.substring(end + 1, bodyEnd)
+            val decoded = android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY)
+                .toString().replace(Regex("""\s+"""), " ").trim()
+            if (decoded.isNotBlank()) out.add(decoded)
+            from = cursor
+        }
+        return out
+    }
+
     fun price(channel: String, query: String): String = try {
-        val c = URL("https://t.me/s/$channel").openConnection() as HttpURLConnection
-        c.connectTimeout = 8000; c.readTimeout = 8000
-        val html = c.inputStream.bufferedReader().readText()
-        val posts = Regex("tgme_widget_message_text[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL).findAll(html).map {
-            android.text.Html.fromHtml(it.groupValues[1], 0).toString().trim()
-        }.toList()
-        (posts.lastOrNull { query in it } ?: posts.lastOrNull())?.take(250)
-            ?: "در این کانال پیامی پیدا نکردم. باید کانال عمومی باشد"
-    } catch (e: Exception) { "به کانال دسترسی ندارم. اینترنت و فیلترشکن را بررسی کن" }
+        val name = channelName(channel)
+        if (name.isBlank()) return "آدرس کانال قیمت در تنظیمات خالی است"
+        val c = URL("https://t.me/s/$name").openConnection() as HttpURLConnection
+        c.connectTimeout = 12000; c.readTimeout = 12000
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        c.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        try {
+            c.connect()
+            val status = c.responseCode
+            val html = (if (status in 200..299) c.inputStream else c.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) return "تلگرام برای کانال $name پاسخ HTTP $status داد"
+            val posts = telegramPosts(html)
+            if (posts.isEmpty()) return "از کانال $name پستی نخواندم؛ مطمئن شو کانال عمومی است"
+            val key = normalize(query).lowercase()
+            val found = posts.lastOrNull { normalize(it).lowercase().contains(key) } ?: posts.last()
+            found.take(500)
+        } finally { c.disconnect() }
+    } catch (e: UnknownHostException) { "دامنه تلگرام پیدا نشد؛ اتصال یا محدودیت دسترسی به t.me را بررسی کن" }
+      catch (e: SocketTimeoutException) { "تلگرام دیر پاسخ داد؛ کمی بعد دوباره امتحان کن" }
+      catch (e: Exception) { "خطای خواندن کانال قیمت: " + (e.message?.take(120) ?: e.javaClass.simpleName) }
 }

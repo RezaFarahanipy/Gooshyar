@@ -29,6 +29,15 @@ fun durationSeconds(text: String, unit: Int = 60): Int? {
 fun clockTime(text: String): Pair<Int, Int>? {
     var h: Int
     var m: Int
+    // Numeric 24-hour clocks: 22 and 10 minutes, or 22:10.
+    val numericText = text.substringAfter("ساعت", text)
+    val numeric = Regex("""(?:^|\s)([0-9]{1,2})(?:(?:\s*(?:و|:)\s*|\s+)([0-9]{1,2})\s*(?:دقیقه)?)?""").find(numericText)
+    if (numeric != null) {
+        h = numeric.groupValues[1].toIntOrNull() ?: return null
+        m = numeric.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
+        if (listOf("عصر", "شب", "بعد از ظهر", "بعدازظهر").any { it in text } && h < 12) h += 12
+        return if (h in 0..23 && m in 0..59) h to m else null
+    }
     val before = Regex("(ربع|نیم|\\S+ دقیقه) (مونده |مانده )?به (\\S+)").find(text)
     val target = before?.let { value(it.groupValues[3]) }
     if (before != null && target != null) {
@@ -48,3 +57,10 @@ fun clockTime(text: String): Pair<Int, Int>? {
 /** 3600 -> "1 ساعت" */
 fun sayDuration(seconds: Int) = listOf(seconds / 3600 to "ساعت", seconds % 3600 / 60 to "دقیقه", seconds % 60 to "ثانیه")
     .filter { it.first > 0 }.joinToString(" و ") { "${it.first} ${it.second}" }
+
+/** Removes scheduling words from a title after the model has already extracted the task. */
+fun taskTitle(t: String): String = " $t "
+    .replace(Regex("ساعت \\S+( و (نیم|ربع|\\S+ دقیقه))?( (صبح|شب|عصر|ظهر|بعد از ظهر))?"), " ")
+    .replace(Regex("(نیم|ربع|\\S+) (دقیقه|ساعت) (دیگه|بعد)"), " ")
+    .replace(Regex(" (به من|بهم|برام|واسم|یادم بنداز|یادم بیار|یادآوری کن|یادآوری|کار جدید|به کارهام اضافه کن|به کارها اضافه کن|پس فردا|فردا|امروز|هر روز|هر هفته|که|لطفا)(?= )"), " ")
+    .replace(Regex("\\s+"), " ").trim()

@@ -24,5 +24,8 @@ class TimeTest {
         assertEquals(8 to 15, c("ساعت هشت و ربع بیدارم کن"))
         assertEquals(8 to 45, c("یک ربع به نه"))
         assertEquals(19 to 30, c("ساعت هفت و نیم شب"))
+        assertEquals(22 to 10, c("آلارم ساعت ۲۲ و ۱۰ دقیقه بذار"))
+        assertEquals(22 to 10, c("برای ساعت 22:10 آلارم تنظیم کن"))
+        assertEquals("خرید کنم", taskTitle("فردا بهم یادآوری کن خرید کنم"))
     }
 }
