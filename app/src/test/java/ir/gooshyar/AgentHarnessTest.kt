@@ -23,8 +23,8 @@ class AgentHarnessTest {
     }
 
     @Test fun distinguishesChatAndClarification() {
-        assertEquals("chat", AgentHarness.parse("""{"type":"chat","response":"سلام"}"" )?.type)
-        assertEquals("clarify", AgentHarness.parse("""{"type":"clarify","response":"چه ساعتی؟"}"" )?.type)
+        assertEquals("chat", AgentHarness.parse("""{"type":"chat","response":"سلام"}""")?.type)
+        assertEquals("clarify", AgentHarness.parse("""{"type":"clarify","response":"چه ساعتی؟"}""")?.type)
     }
 
     @Test fun parsesContactLookupAsTypedAction() {
