@@ -101,7 +101,7 @@ object AgentHarness {
             .replace(Regex(",\\s*([}\\]])"), "$1")
     }
     private fun copyParameters(source: JSONObject, target: JSONObject) {
-        val excluded = setOf("type", "agent", "action", "response", "message", "parameters")
+        val excluded = setOf("type", "agent", "action", "response", "parameters")
         val keys = source.keys()
         while (keys.hasNext()) {
             val key = keys.next()
