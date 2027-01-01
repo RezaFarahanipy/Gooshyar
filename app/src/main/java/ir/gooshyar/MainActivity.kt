@@ -153,73 +153,8 @@ class MainActivity : ComponentActivity() {
             permissions.launch(arrayOf(*it))
             return
         }
-        val queuedLookups = assistant.takeSequenceLookups()
-        if (queuedLookups.isNotEmpty()) {
-            val mine = ++request
-            live = "دارم اطلاعات را می‌گیرم…"
-            kotlin.concurrent.thread {
-                val reports = mutableListOf<String>()
-                if (answer.isNotBlank()) reports.add(answer)
-                for (lookup in queuedLookups) {
-                    reports.add(when (lookup.kind) {
-                        "weather" -> Weather.report(lookup.query, lookup.day)
-                        "price" -> {
-                            val channel = priceChannel(lookup.query)
-                            if (channel.isBlank()) "برای این مورد، منبع تلگرام را در تنظیمات وارد کن"
-                            else Weather.price(channel, lookup.query)
-                        }
-                        "search" -> WebSearchAgent.summary(lookup.query).also { report ->
-                            if (report.startsWith("نتیجه قابل‌خواندنی") || report.startsWith("نتوانستم خلاصه")) {
-                                runCatching { WebSearchAgent.openSearch(this@MainActivity, lookup.query) }
-                            }
-                        }
-                        else -> "این بخش را اجرا نکردم"
-                    })
-                }
-                runOnUiThread { if (mine == request) { live = ""; reply(reports.joinToString("\n")) } }
-            }
-            return
-        }
-        val price = assistant.priceQuery
-        if (price != null) {
-            assistant.priceQuery = null
-            val channel = priceChannel(price)
-            if (channel.isEmpty()) { reply("اول آدرس کانال مربوط به این قیمت را در تنظیمات بنویس"); return }
-            val mine = ++request
-            live = "دارم قیمت را می‌خوانم…"
-            kotlin.concurrent.thread {
-                val report = Weather.price(channel, price)
-                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
-            }
-            return
-        }
-        val search = assistant.webQuery
-        if (search != null) {
-            assistant.webQuery = null
-            val mine = ++request
-            live = "دارم نتیجه‌های جست‌وجو را می‌خوانم…"
-            kotlin.concurrent.thread {
-                val report = WebSearchAgent.summary(search)
-                if (report.startsWith("نتیجه قابل‌خواندنی") || report.startsWith("نتوانستم خلاصه")) {
-                    runCatching { WebSearchAgent.openSearch(this@MainActivity, search) }
-                }
-                runOnUiThread { if (mine == request) { live = ""; reply(report) } }
-            }
-            return
-        }
-        val weather = assistant.weather
-        if (weather != null) {
-            val mine = ++request
-            live = "دارم هوا را می‌پرسم…"
-            val intro = assistant.intro
-            kotlin.concurrent.thread {
-                val report = Weather.report(weather.first, weather.second)
-                runOnUiThread { if (mine == request) { live = ""; reply(intro + report) } }
-            }
-        } else if (assistant.unknown && useModel && brain.ready) think(said)
-        else reply(answer)
+        if (answer.isNotBlank()) reply(answer)
     }
-
 
     /**
      * Executes typed model actions in order. No Persian-command conversion
