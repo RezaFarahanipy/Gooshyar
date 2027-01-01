@@ -255,11 +255,10 @@ class AgentExecutor(
                     calendar.time = parsed
                 }
             }
-            val parts = time.split(":")
-            require(parts.size == 2) { "زمان باید HH:mm باشد" }
-            val hour = parts[0].toIntOrNull() ?: -1
-            val minute = parts[1].toIntOrNull() ?: -1
-            require(hour in 0..23 && minute in 0..59) { "زمان معتبر نیست" }
+            val parsedTime = clockTime(normalize(time))
+                ?: throw IllegalArgumentException("زمان معتبر نیست؛ ساعت را مشخص کن")
+            val hour = parsedTime.first
+            val minute = parsedTime.second
             calendar.set(Calendar.HOUR_OF_DAY, hour)
             calendar.set(Calendar.MINUTE, minute)
             calendar.set(Calendar.SECOND, 0)
