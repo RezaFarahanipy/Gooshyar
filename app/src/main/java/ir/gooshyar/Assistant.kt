@@ -470,7 +470,7 @@ class Assistant(private val c: Context) {
     internal fun saveNoteAgent(text: String): String = note("یادداشت $text")
 
     internal fun callLastContact(): String {
-        need(android.Manifest.permission.READ_CALL_LOG)
+        need(android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.CALL_PHONE)
         val uri = android.provider.CallLog.Calls.CONTENT_URI
         val projection = arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.CACHED_NAME)
         var number = ""
@@ -489,7 +489,6 @@ class Assistant(private val c: Context) {
         return ask("آخرین تماس خروجی با $label بوده. تماس بگیرم؟") { answer ->
             if (!yes(answer)) "تماس نگرفتم"
             else {
-                need(android.Manifest.permission.CALL_PHONE)
                 c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
                 "در حال تماس با $label"
             }
