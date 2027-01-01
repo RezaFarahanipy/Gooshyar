@@ -217,8 +217,11 @@ class Assistant(private val c: Context) {
             }
             "world_time" == target || "ساعت جهانی" in target -> worldTimeAgent(parameters.optString("city"))
             "بلوتوث" in target || "bluetooth" in target -> bluetooth(on)
-            "چراغ" in target || "torch" in target || "flashlight" in target -> runCatching { torch(on) }
-                .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
+            "چراغ" in target || "torch" in target || "flashlight" in target -> {
+                need(android.Manifest.permission.CAMERA)
+                runCatching { torch(on) }
+                    .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
+            }
             "هواپیما" in target || "airplane" in target ->
                 open(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "تنظیمات حالت پرواز باز شد؛ تغییر آن در اختیار خودت است")
             "world_time" == target -> worldTimeAgent(parameters.optString("city"))
