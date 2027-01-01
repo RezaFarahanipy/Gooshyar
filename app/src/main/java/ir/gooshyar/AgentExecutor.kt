@@ -147,7 +147,7 @@ class AgentExecutor(
                 "list", "report" -> {
                     val open = Tasks.all(context).filterNot { it.optBoolean("done") }
                     if (open.isEmpty()) "کار بازی در فهرست نیست"
-                    else open.joinToString("\\n") { task ->
+                    else open.joinToString("\n") { task ->
                         val due = task.optLong("due")
                         task.optString("title") + if (due > 0) "، " + SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.ROOT).format(java.util.Date(due)) else ""
                     }
@@ -204,7 +204,7 @@ class AgentExecutor(
                     val list = runCatching { org.json.JSONArray(file.readText()).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
                     val query = s("query")
                     val found = if (query.isBlank()) list else list.filter { normalize(it).contains(normalize(query)) }
-                    if (found.isEmpty()) "موردی در حافظه شخصی پیدا نکردم" else found.joinToString("\\n")
+                    if (found.isEmpty()) "موردی در حافظه شخصی پیدا نکردم" else found.joinToString("\n")
                 }
                 "forget", "delete" -> {
                     val query = s("query", s("text"))
