@@ -102,10 +102,7 @@ class AgentExecutor(
                 s("target", s("command")), s("state", s("mode")), p
             )
             "contacts" -> when (call.action) {
-                "call" -> {
-                    assistant.need(Manifest.permission.CALL_PHONE)
-                    assistant.person(s("name")) { assistant.dial(it) }
-                }
+                "call" -> assistant.person(s("name")) { assistant.dial(it) }
                 "call_last" -> assistant.callLastContact()
                 "find", "lookup", "get_number" -> {
                     val query = normalizeContactQuery(s("name"))
@@ -129,7 +126,6 @@ class AgentExecutor(
                         "send_bale" -> "bale"
                         else -> "sms"
                     }
-                    if (service == "sms") assistant.need(Manifest.permission.SEND_SMS)
                     assistant.person(s("name")) { assistant.send(service, it, s("message")) }
                 }
                 "read_sms" -> assistant.readSms()
