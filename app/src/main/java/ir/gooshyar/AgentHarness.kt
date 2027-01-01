@@ -132,7 +132,11 @@ object AgentHarness {
                 else -> null
             }
             "device" -> value("command")
-            "contacts" -> if (call.action == "call") "به ${value("name")} زنگ بزن" else null
+            "contacts" -> when (call.action) {
+                "call" -> "به ${value("name")} زنگ بزن"
+                "find", "lookup", "get_number" -> "شماره ${value("name")} رو پیدا کن"
+                else -> null
+            }
             "messaging" -> when (call.action) {
                 "send_sms" -> "به ${value("name")} پیام بده که ${value("message")}"
                 "send_telegram" -> "در تلگرام به ${value("name")} پیام بده که ${value("message")}"
