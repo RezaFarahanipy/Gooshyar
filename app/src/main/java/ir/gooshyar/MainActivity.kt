@@ -104,11 +104,16 @@ class MainActivity : ComponentActivity() {
                         val answer = assistant.answerPending(s)
                         val plan = pendingPlan
                         if (plan != null) {
-                            val next = pendingPlanIndex
-                            val results = pendingPlanResults.toMutableList().apply { if (answer.isNotBlank()) add(answer) }
-                            pendingPlan = null
-                            pendingPlanResults.clear()
-                            runAgentPlan(plan, next, results)
+                            if (assistant.expecting || assistant.pickFor != null) {
+                                if (answer.isNotBlank()) pendingPlanResults.add(answer)
+                                dispatch(answer, s, false)
+                            } else {
+                                val next = pendingPlanIndex
+                                val results = pendingPlanResults.toMutableList().apply { if (answer.isNotBlank()) add(answer) }
+                                pendingPlan = null
+                                pendingPlanResults.clear()
+                                runAgentPlan(plan, next, results)
+                            }
                         } else dispatch(answer, s, false)
                     } else if (brain.ready) {
                         modelClarificationPending = false
@@ -214,7 +219,7 @@ class MainActivity : ComponentActivity() {
                     dispatch("", "", false)
                 } else if (assistant.expecting || assistant.pickFor != null) {
                     pendingPlan = actions
-                    pendingPlanIndex = index
+                    pendingPlanIndex = if (assistant.pickFor != null) (index - 1).coerceAtLeast(startIndex) else index
                     pendingPlanResults = results
                     if (assistant.pickFor != null) dispatch(results.joinToString("\n"), "", false)
                     else reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
