@@ -210,7 +210,7 @@ class Assistant(private val c: Context) {
 
     internal fun ask(question: String, next: (String) -> String): String { pending = next; return question }
 
-    private fun yes(answer: String): Boolean = normalize(answer).split(' ').any {
+    internal fun yes(answer: String): Boolean = normalize(answer).split(' ').any {
         it in setOf("بله", "آره", "اره", "حتما", "حتماً", "باشه", "بکن", "بزن", "اوکی", "yes")
     }
 
