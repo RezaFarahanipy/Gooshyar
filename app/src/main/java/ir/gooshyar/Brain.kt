@@ -79,7 +79,7 @@ class Brain(private val context: Context) {
             "گفتگوی معمولی: یک JSON object با فیلدهای type=chat و response=پاسخ طبیعی فارسی برگردان. " +
             "درخواست ناقص: یک JSON object با فیلدهای type=clarify و response=سؤال کوتاه و مشخص برگردان. " +
             "درخواست اجرایی: یک JSON object با فیلدهای type=action_plan و actions که آرایه‌ای از agent، action و parameters است برگردان. " +
-            "Agentهای مجاز: alarm, reminder, weather, price, search, music, device, contacts, messaging, navigation, notes. " +
+            "Agentهای مجاز: alarm, reminder, tasks, memory, weather, price, search, music, device, contacts, messaging, navigation, notes. " +
             "برای آلارم action=create و time با قالب 24 ساعته HH:mm. برای تایمر agent=alarm action=timer و duration مثل 10 minutes. " +
             "برای یادآوری agent=reminder action=create و title و date یکی از today,tomorrow,day_after_tomorrow یا تاریخ مشخص؛ time اختیاری. " +
             "برای هواشناسی agent=weather action=forecast و city و date=today,tomorrow,day_after_tomorrow,week. " +
@@ -92,6 +92,8 @@ class Brain(private val context: Context) {
             "برای آلارم، date را نیز در صورت نسبی بودن مشخص کن و time را HH:mm بده. اگر تاریخ امروز نیست، بیدارباش زمان‌بندی‌شده گوشیار بساز و آن را آلارم ساعت اندرویدِ ثبت‌شده جا نزن. برای یادآوری title، date و time را دقیق استخراج کن؛ اگر کاربر می‌گوید بیدارم کن از alarm استفاده کن، نه reminder. " +
             "برای پیام agent=messaging و action یکی از send_sms,send_telegram,send_whatsapp,send_rubika,send_bale با name و message؛ برای خواندن پیامک‌ها action=read_sms. " +
             "برای مسیر agent=navigation action=route با destination و app. برای یادداشت agent=notes action=create با text؛ برای خواندن action=list. " +
+            "برای مدیریت کارها agent=tasks و action=create با title,date,time؛ برای فهرست action=list؛ برای تکمیل action=complete با title؛ برای حذف action=delete با title؛ برای جابه‌جایی action=reschedule با title,date,time؛ برای گزارش action=report. " +
+            "برای حافظه شخصی agent=memory و action=remember با text؛ برای مرور action=recall و query اختیاری؛ برای فراموشی action=forget با query. " +
             "درخواست‌های ترکیبی مکالمه و ابزار را به چند action مستقل تقسیم کن؛ مثلاً هم گفتن جمله انگیزشی و هم پخش موسیقی باید هر دو در actions باشند. برای پاسخ گفتاری در کنار عملیات، یک action از نوع conversation با action=say و text قرار بده. " +
             "اگر چند کار خواست، همه را به ترتیب در یک action_plan قرار بده؛ حداکثر ۸ کار. هیچ کار مستقلی را حذف نکن. " +
             "نام مخاطب، مقصد و متن پیام را دقیقاً حفظ کن. اطلاعاتی مثل شهر، ساعت یا مخاطب را حدس نزن. " +
