@@ -69,61 +69,6 @@ class Assistant(private val c: Context) {
     var city = "تهران"
     internal val prefs get() = c.getSharedPreferences("gooshyar", 0)
 
-    /** Short sentences that are unambiguous enough to run without asking the model. */
-    fun quick(raw: String) = parseCommand(normalize(raw)) != null || isDevice(normalize(raw)) || isPlanner(normalize(raw)) ||
-        c.getSharedPreferences("macros", 0).contains(normalize(raw)) || Regex("(ساعت چند(ه| است)?|امروز چندم(ه| است)?|چراغ( ?قوه)?(و| رو| را)? (روشن|خاموش)( کن)?|" +
-        "صبح بخیر|سلام|تایمر .*(دقیقه|ثانیه|ساعت|ربع).*)").matches(normalize(raw))
-
-    /** The one list of things the model can ask for. A new ability is one line here and one in Brain. */
-    fun act(line: String, said: String): String {
-        unknown = false; weather = null; priceQuery = null; webQuery = null; sequenceLookups.clear(); intro = ""; fromModel = true
-        if (line.substringBefore('|').trim().equals("plan", true)) {
-            return runSequence(line.substringAfter('|').split(';').map { it.trim() }.filter { it.isNotEmpty() }).also { lastReply = it }
-        }
-
-        // Structured model plans are authoritative. Never re-parse the original utterance
-        // here: doing so lets the legacy keyword router override the model's selected agent.
-        unknown = false; weather = null; intro = ""; fromModel = true
-
-        val p = line.split('|').map { normalize(it) }
-        val a = p.getOrElse(1) { "" }; val b = p.getOrElse(2) { "" }
-        // the app the user named wins over the model's guess
-        var kind = line.substringBefore('|').trim().lowercase()
-        if (kind in setOf("sms", "telegram", "whatsapp", "rubika", "bale")) kind = normalize(said).let { t -> when {
-            "تلگرام" in t -> "telegram"
-            "واتساپ" in t || "واتس اپ" in t -> "whatsapp"
-            "روبیکا" in t -> "rubika"
-            Regex("(تو|توی|در) بله").containsMatchIn(t) -> "bale"
-            else -> "sms"
-        } }
-        val own = parseCommand(normalize(said))
-        val result = try {
-            if (own != null) run(own, normalize(said)) else when (kind) {
-                "call" -> call(a)
-                "sms" -> sms("$a که $b")
-                "read_sms" -> readSms()
-                "telegram" -> chatWith("telegram", a, b)
-                "whatsapp" -> chatWith("whatsapp", a, b)
-                "rubika" -> shareTo("ir.resaneh1.iptv", "روبیکا", a, b)
-                "bale" -> shareTo("ir.nasim", "بله", a, b)
-                "time" -> device("ساعت به وقت $a") ?: "ساعت این شهر را ندارم"
-                "weather" -> { weather = (Weather.cities.keys.firstOrNull { it in a } ?: a.ifBlank { city }) to
-                    when (b) { "week" -> -1; "1" -> 1; "2" -> 2; else -> 0 }; "" }
-                "price" -> { priceQuery = a.ifBlank { "دلار" }; "" }
-                "search" -> { webQuery = a; "" }
-                "navigate" -> navigate(a, b)
-                "save_home" -> { prefs.edit().putString("home", a).apply(); "آدرس خانه را ذخیره کردم" }
-                "music" -> music(a)
-                "open" -> app(a)
-                "do" -> command(a)
-                else -> { unknown = true; "این کار را هنوز بلد نیستم" }
-            }
-        } catch (e: NeedsPermission) { needed = e.permissions; retry = { act(line, said) }; "" }
-        catch (e: SecurityException) { "مجوز این کار داده نشده است" }
-        catch (e: Exception) { "نتوانستم این کار را انجام بدهم" }
-        return style(result).also { lastReply = it }
-    }
-
     /** What to look up in the price channel, when the model asked for a price. */
     var priceQuery: String? = null
     var webQuery: String? = null
@@ -223,20 +168,25 @@ class Assistant(private val c: Context) {
         return style(reply(raw)).also { lastReply = it }
     }
 
-    fun handle(raw: String, model: Boolean = false): String { unknown = false; weather = null; priceQuery = null; webQuery = null; sequenceLookups.clear(); intro = ""; fromModel = model; return style(reply(raw)).also { lastReply = it } }
-
-    private fun reply(raw: String): String { val before = pending; val model = fromModel; return try {
-        val t = normalize(raw)
-        val next = pending
+    /** Answers only an outstanding agent confirmation/question. It never routes a new command. */
+    fun answerPending(raw: String): String {
+        val before = pending ?: return "در حال حاضر پرسش بازی وجود ندارد"
+        val answer = normalize(raw)
         pending = null
-        when {
-            next == null -> command(t)
-            t.split(' ').any { it in setOf("لغو", "بیخیال", "ولش", "منصرف", "صبر") } -> "باشه، لغو شد"
-            else -> next(t)
+        return try {
+            if (answer.split(' ').any { it in setOf("لغو", "بیخیال", "ولش", "منصرف", "صبر") }) "باشه، لغو شد"
+            else before(answer)
+        } catch (e: NeedsPermission) {
+            pending = before
+            needed = e.permissions
+            retry = { answerPending(raw) }
+            ""
+        } catch (e: SecurityException) {
+            "مجوز لازم برای این کار داده نشده است"
+        } catch (e: Exception) {
+            "ادامه عملیات ناموفق بود: ${e.message ?: "خطای نامشخص"}"
         }
-    } catch (e: NeedsPermission) { pending = before; needed = e.permissions; retry = { handle(raw, model) }; "" }
-    catch (e: SecurityException) { "مجوز این کار داده نشده است" }
-    catch (e: Exception) { "نتوانستم این کار را انجام بدهم" } }
+    }
 
     private fun runSequence(steps: List<String>, resume: Boolean = false): String {
         if (!resume) { sequenceLookups.clear(); sequenceReplies.clear() }
