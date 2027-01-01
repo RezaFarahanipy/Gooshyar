@@ -151,6 +151,12 @@ object AgentHarness {
             else -> true
         }
         if (!required) return false
+        if (call.agent == "device") {
+            val target = p.optString("target", p.optString("command")).lowercase()
+            if (target == "open_app" && !has("app", "name")) return false
+            if (target == "world_time" && !has("city")) return false
+        }
+        if (call.agent == "tasks" && call.action in setOf("reschedule", "move") && !has("time")) return false
         val keys = p.keys()
         while (keys.hasNext()) {
             val value = p.opt(keys.next())
