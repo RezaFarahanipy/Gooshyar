@@ -90,4 +90,22 @@ class AgentHarnessTest {
         assertNotNull(AgentHarness.parse("""{"type":"search","action":"web_summary","parameters":{"query":"تفاوت هوش مصنوعی و یادگیری ماشین"}}"""))
     }
 
+
+    @Test fun parsesTaskAndMemoryAgentsAsTypedOperations() {
+        val task = AgentHarness.parse("""{"type":"tasks","action":"create","parameters":{"title":"پیگیری سفارش","date":"tomorrow","time":"09:00"}}""")
+        assertNotNull(task)
+        assertEquals("tasks", task!!.actions.single().agent)
+        assertEquals("پیگیری سفارش", task.actions.single().parameters.getString("title"))
+
+        val memory = AgentHarness.parse("""{"type":"memory","action":"remember","parameters":{"text":"نام پروژه آلفا است"}}""")
+        assertNotNull(memory)
+        assertEquals("memory", memory!!.actions.single().agent)
+        assertEquals("remember", memory.actions.single().action)
+    }
+
+    @Test fun rejectsEmptyTaskAndMemoryPayloads() {
+        assertNull(AgentHarness.parse("""{"type":"tasks","action":"create","parameters":{}}"""))
+        assertNull(AgentHarness.parse("""{"type":"memory","action":"remember","parameters":{}}"""))
+    }
+
 }
