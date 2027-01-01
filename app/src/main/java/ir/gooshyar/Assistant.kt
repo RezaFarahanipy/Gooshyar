@@ -231,14 +231,32 @@ class Assistant(private val c: Context) {
                 open(Intent(panel),
                     "پنل اینترنت باز شد. اندروید اجازه تغییر مستقیم این اتصال را به برنامه نمی‌دهد؛ وضعیت را از همین پنل تغییر بده")
             }
+            "world_time" == target || "ساعت جهانی" in target -> worldTimeAgent(parameters.optString("city"))
             "بلوتوث" in target || "bluetooth" in target -> bluetooth(on)
             "چراغ" in target || "torch" in target || "flashlight" in target -> runCatching { torch(on) }
                 .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
             "هواپیما" in target || "airplane" in target ->
                 open(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "تنظیمات حالت پرواز باز شد؛ تغییر آن در اختیار خودت است")
-            "روشنایی" in target || "brightness" in target || "نور صفحه" in target ->
-                device(if (on) "روشنایی صفحه را زیاد کن" else "روشنایی صفحه را کم کن")
-                    ?: "نتوانستم روشنایی را تغییر بدهم"
+            "روشنایی" in target || "brightness" in target || "نور صفحه" in target -> {
+                if (!Settings.System.canWrite(c)) {
+                    open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${c.packageName}")),
+                        "برای تغییر روشنایی، مجوز تنظیمات را فعال کن و دوباره درخواست بده")
+                } else {
+                    val resolver = c.contentResolver
+                    val current = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                    val requested = state.toIntOrNull()?.takeIf { it in 1..100 }
+                        ?: parameters.optInt("percent", parameters.optInt("level", -1)).takeIf { it in 1..100 }
+                    val value = when {
+                        requested != null -> requested * 255 / 100
+                        !on -> current - 60
+                        "حداکثر" in target || "کامل" in target -> 255
+                        else -> current + 60
+                    }.coerceIn(10, 255)
+                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, value)
+                    "روشنایی صفحه روی ${value * 100 / 255} درصد تنظیم شد"
+                }
+            }
             "صدا" in target || "volume" in target -> {
                 val direction = if (!on || "کم" in target || "پایین" in target) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
                 volume(direction)
