@@ -459,6 +459,75 @@ class Assistant(private val c: Context) {
         return ok
     }
 
+    internal fun navigateAgent(destination: String, appName: String): String = navigate(destination, appName)
+
+    internal fun saveNoteAgent(text: String): String = note("یادداشت $text")
+
+    internal fun callLastContact(): String {
+        need(android.Manifest.permission.READ_CALL_LOG)
+        val uri = android.provider.CallLog.Calls.CONTENT_URI
+        val projection = arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.CACHED_NAME)
+        var number = ""
+        var contact = ""
+        c.contentResolver.query(uri, projection,
+            "${android.provider.CallLog.Calls.TYPE} = ?",
+            arrayOf(android.provider.CallLog.Calls.OUTGOING_TYPE.toString()),
+            android.provider.CallLog.Calls.DATE + " DESC")?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                number = cursor.getString(0).orEmpty()
+                contact = cursor.getString(1).orEmpty()
+            }
+        }
+        if (number.isBlank()) return "تماس خروجی قبلی در گزارش تماس‌ها پیدا نشد"
+        val label = contact.ifBlank { number }
+        return ask("آخرین تماس خروجی با $label بوده. تماس بگیرم؟") { answer ->
+            if (!yes(answer)) "تماس نگرفتم"
+            else {
+                need(android.Manifest.permission.CALL_PHONE)
+                c.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+                "در حال تماس با $label"
+            }
+        }
+    }
+
+    internal fun executeDeviceAction(targetRaw: String, stateRaw: String, parameters: org.json.JSONObject): String {
+        val target = normalize(targetRaw).lowercase()
+        val state = normalize(stateRaw).lowercase()
+        val on = when {
+            state in setOf("on", "enable", "enabled", "روشن", "فعال") -> true
+            state in setOf("off", "disable", "disabled", "خاموش", "غیرفعال") -> false
+            "خاموش" in target -> false
+            else -> true
+        }
+        return when {
+            listOf("wifi", "wi-fi", "وای فای", "وایفای", "اینترنت", "داده همراه", "دیتا", "mobile data", "hotspot", "هات اسپات", "اسپات").any { it in target } ->
+                open(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
+                    "پنل اینترنت باز شد. اندروید اجازه تغییر مستقیم این اتصال را به برنامه نمی‌دهد؛ وضعیت را از همین پنل تغییر بده")
+            "بلوتوث" in target || "bluetooth" in target -> bluetooth(on)
+            "چراغ" in target || "torch" in target || "flashlight" in target -> runCatching { torch(on) }
+                .getOrElse { "کنترل چراغ‌قوه ناموفق بود: ${it.message ?: "خطای دوربین"}" }
+            "هواپیما" in target || "airplane" in target ->
+                open(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "تنظیمات حالت پرواز باز شد؛ تغییر آن در اختیار خودت است")
+            "روشنایی" in target || "brightness" in target || "نور صفحه" in target ->
+                device(if (on) "روشنایی صفحه را زیاد کن" else "روشنایی صفحه را کم کن")
+                    ?: "نتوانستم روشنایی را تغییر بدهم"
+            "صدا" in target || "volume" in target -> {
+                val direction = if (!on || "کم" in target || "پایین" in target) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
+                volume(direction)
+            }
+            "موسیقی" in target || "آهنگ" in target || "media" in target -> when {
+                "توقف" in target || !on -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "پخش متوقف شد")
+                "بعدی" in target -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "آهنگ بعدی")
+                "قبلی" in target -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "آهنگ قبلی")
+                else -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "پخش را اجرا کردم")
+            }
+            "تنظیمات" in target || "settings" in target -> open(Intent(Settings.ACTION_SETTINGS), "تنظیمات گوشی باز شد")
+            "صفحه اصلی" in target || "home" in target -> open(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "به صفحه اصلی برگشتم")
+            else -> "این کنترل گوشی را نمی‌شناسم: $targetRaw"
+        }
+    }
+
     private fun torch(on: Boolean): String {
         val cm = c.getSystemService(CameraManager::class.java)
         val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
