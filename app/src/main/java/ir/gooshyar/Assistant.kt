@@ -135,24 +135,6 @@ class Assistant(private val c: Context) {
             "آلارم ساعت $h و $m دقیقه را گذاشتم")
     }
 
-    private fun note(t: String): String {
-        val file = File(c.filesDir, "notes.json")
-        val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
-        if (listOf("بخون", "بخوان", "یادداشتهام", "یادداشت هام", "یادداشت ها").any { it in t }) {
-            if (notes.length() == 0) return "یادداشتی نداری"
-            return (notes.length() - 1 downTo maxOf(0, notes.length() - 5)).joinToString("\n") { notes.getString(it) }
-        }
-        if ("پاک" in t || "حذف" in t) {
-            if (notes.length() == 0) return "یادداشتی نداری"
-            return ask("آخرین یادداشت را پاک کنم؟") {
-                if (yes(it)) { notes.remove(notes.length() - 1); file.writeText(notes.toString()); "پاک شد" } else "پاک نکردم"
-            }
-        }
-        val body = t.replace(Regex("^.*?(یادداشت (کن|بردار)|نت بردار|بنویس که|یادداشت)( که)?"), "").trim()
-        fun save(text: String): String { notes.put(text); file.writeText(notes.toString()); return "یادداشت کردم" }
-        return if (body.isEmpty()) ask("چی یادداشت کنم؟") { save(it) } else save(body)
-    }
-
     /** Set when the last action stopped for a permission; [retry] runs it again. */
     var needed: Array<out String>? = null
     var retry: (() -> String)? = null
@@ -187,7 +169,22 @@ class Assistant(private val c: Context) {
 
     internal fun navigateAgent(destination: String, appName: String): String = navigate(destination, appName)
 
-    internal fun saveNoteAgent(text: String): String = note("یادداشت $text")
+    internal fun saveNoteAgent(text: String): String {
+        require(text.isNotBlank()) { "متن یادداشت خالی است" }
+        val file = File(c.filesDir, "notes.json")
+        val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        notes.put(text.trim())
+        file.writeText(notes.toString())
+        return "یادداشت ثبت شد"
+    }
+
+    internal fun readNotesAgent(): String {
+        val file = File(c.filesDir, "notes.json")
+        val notes = if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        if (notes.length() == 0) return "یادداشتی ثبت نشده است"
+        return (notes.length() - 1 downTo maxOf(0, notes.length() - 5))
+            .joinToString("\n") { notes.getString(it) }
+    }
 
     internal fun callLastContact(): String {
         need(android.Manifest.permission.READ_CALL_LOG)
