@@ -266,7 +266,8 @@ class MainActivity : ComponentActivity() {
                     pendingPlan = actions
                     pendingPlanIndex = index
                     pendingPlanResults = results
-                    reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
+                    if (assistant.pickFor != null) dispatch(results.joinToString("\n"), "", false)
+                    else reply(results.joinToString("\n").ifBlank { "برای ادامه، یک پاسخ کوتاه لازم دارم." })
                 } else {
                     pendingPlan = null
                     pendingPlanResults.clear()
@@ -309,10 +310,6 @@ class MainActivity : ComponentActivity() {
                             runAgentPlan(plan.actions)
                         }
                     }
-                } else if (text.trimStart().startsWith("CMD:")) {
-                    // Backward compatibility for older installed model prompts.
-                    val command = text.trim().removePrefix("CMD:").trim().lineSequence().first()
-                    dispatch(assistant.act(command, question), question, false)
                 } else if (text.trimStart().startsWith("{") || text.trimStart().startsWith("```")) {
                     // Some Gemma builds use alternate chat field names or wrap JSON in Markdown.
                     val naturalAnswer = AgentHarness.extractText(text)
