@@ -87,9 +87,12 @@ class Brain(private val context: Context) {
             "برای اطلاعات عمومی agent=search action=web_summary و query؛ خلاصه نتایج جست‌وجو برای کاربر خوانده می‌شود. " +
             "برای پخش آهنگ agent=music action=play_local و query؛ ابتدا فایل‌های صوتی گوشی جست‌وجو می‌شوند. اگر پیدا نشد، اجازه جست‌وجوی اینترنتی بگیر. " +
             "فقط اگر کاربر صریحاً جست‌وجوی اینترنتی یا دانلود خواست، agent=music action=search_web بده؛ هرگز خودکار فایل دانلود نکن. " +
-            "برای فرمان گوشی agent=device action=execute و command. روشن یا خاموش کردن اینترنت، داده همراه، وای‌فای، بلوتوث و چراغ‌قوه فرمان گوشی است و هرگز جست‌وجوی وب محسوب نمی‌شود؛ command باید متن فارسی همان فرمان باشد. فقط وقتی کاربر صریحاً دنبال پاسخ یا اطلاعات در وب است agent=search action=web_summary بده. برای تماس agent=contacts action=call و name. " +
+            "برای فرمان گوشی agent=device action=execute و command. روشن یا خاموش کردن اینترنت، داده همراه، وای‌فای، بلوتوث و چراغ‌قوه فرمان گوشی است و هرگز جست‌وجوی وب محسوب نمی‌شود؛ command باید متن فارسی همان فرمان باشد. فقط وقتی کاربر صریحاً دنبال پاسخ یا اطلاعات در وب است agent=search action=web_summary بده. " +
+            "عامل مخاطبین: برای تماس agent=contacts action=call و name؛ برای پیدا کردن شماره action=find و name؛ برای تماس با آخرین مخاطب action=call_last و بدون name. درخواست پیدا کردن شماره هرگز search اینترنتی نیست. اگر نام مخاطب مبهم است clarify کن. " +
+            "برای آلارم، date را نیز در صورت نسبی بودن مشخص کن و time را HH:mm بده. برای یادآوری title، date و time را دقیق استخراج کن؛ اگر کاربر می‌گوید بیدارم کن از alarm استفاده کن، نه reminder. " +
             "برای پیام agent=messaging و action یکی از send_sms,send_telegram,send_whatsapp,send_rubika,send_bale با name و message؛ برای خواندن پیامک‌ها action=read_sms. " +
-            "برای مسیر agent=navigation action=route با destination و app. برای یادداشت agent=notes action=execute با command. " +
+            "برای مسیر agent=navigation action=route با destination و app. برای یادداشت agent=notes action=create با text. " +
+            "درخواست‌های ترکیبی مکالمه و ابزار را به چند action مستقل تقسیم کن؛ مثلاً هم گفتن جمله انگیزشی و هم پخش موسیقی باید هر دو در actions باشند. برای پاسخ گفتاری در کنار عملیات، یک action از نوع conversation با action=say و text قرار بده. " +
             "اگر چند کار خواست، همه را به ترتیب در یک action_plan قرار بده؛ حداکثر ۸ کار. هیچ کار مستقلی را حذف نکن. " +
             "نام مخاطب، مقصد و متن پیام را دقیقاً حفظ کن. اطلاعاتی مثل شهر، ساعت یا مخاطب را حدس نزن. " +
             "در مکالمه عادی کوتاه، طبیعی و زنده پاسخ بده؛ لازم نیست همه پاسخ‌ها حالت فرمانی داشته باشند." +
