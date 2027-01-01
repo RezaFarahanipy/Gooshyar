@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
             else prefs.getString(key, "").orEmpty()
     }
 
+    /** UI boundary for permission requests and contact picking only. Agent execution is handled by AgentExecutor. */
     private fun dispatch(answer: String, said: String, useModel: Boolean) {
         assistant.pickFor?.let {
             assistant.pickFor = null
