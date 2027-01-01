@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     chat.add(0, "شما: $s")
                     said = s
                     if (assistant.expecting) {
-                        val answer = assistant.handle(s)
+                        val answer = assistant.answerPending(s)
                         val plan = pendingPlan
                         if (plan != null) {
                             val next = pendingPlanIndex
@@ -145,6 +145,7 @@ class MainActivity : ComponentActivity() {
             assistant.pickFor = null
             picking = it
             contactPicker.launch(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            return
         }
         assistant.needed?.let {
             assistant.needed = null
