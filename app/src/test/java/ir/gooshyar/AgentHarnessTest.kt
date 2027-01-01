@@ -108,4 +108,19 @@ class AgentHarnessTest {
         assertNull(AgentHarness.parse("""{"type":"memory","action":"remember","parameters":{}}"""))
     }
 
+
+    @Test fun parsesTaskAndPersonalMemoryAgents() {
+        val plan = AgentHarness.parse("""{"type":"action_plan","actions":[
+            {"agent":"tasks","action":"create","parameters":{"title":"پیگیری سفارش","date":"tomorrow","time":"09:00"}},
+            {"agent":"memory","action":"remember","parameters":{"text":"نام همکار حمید است"}}
+        ]}""")
+        assertNotNull(plan)
+        assertEquals(listOf("tasks", "memory"), plan!!.actions.map { it.agent })
+        assertEquals("پیگیری سفارش", plan.actions[0].parameters.getString("title"))
+        assertEquals("نام همکار حمید است", plan.actions[1].parameters.getString("text"))
+    }
+
+    @Test fun rejectsUnsupportedActionForKnownAgent() {
+        assertNull(AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"device","action":"format_phone","parameters":{}}]}"""))
+    }
 }
