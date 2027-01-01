@@ -32,13 +32,21 @@ class AgentExecutor(
                     val time = s("time")
                     require(time.matches(Regex("\\d{1,2}:\\d{2}"))) { "زمان آلارم باید به شکل HH:mm باشد" }
                     val date = s("date", "today")
-                    if (date == "today") assistant.alarm("آلارم ساعت $time")
-                    else createScheduledAlert(s("title", "بیدارباش"), date, time, true)
+                    if (date == "today") {
+                        val parts = time.split(":")
+                        val requested = parts[0].toInt() * 60 + parts[1].toInt()
+                        val now = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+                        if (requested <= now) "این ساعت امروز گذشته است؛ زمان آینده مشخص کن"
+                        else assistant.alarm("آلارم ساعت $time")
+                    } else createScheduledAlert(s("title", "بیدارباش"), date, time, true)
                 }
                 else -> unsupported(call)
             }
             "reminder" -> when (call.action) {
-                "create", "add" -> createScheduledAlert(s("title"), s("date", "today"), s("time"), false)
+                "create", "add" -> {
+                    require(s("title").isNotBlank()) { "عنوان یادآوری مشخص نیست" }
+                    createScheduledAlert(s("title"), s("date", "today"), s("time"), false)
+                }
                 else -> unsupported(call)
             }
             "weather" -> {
