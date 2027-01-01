@@ -139,7 +139,7 @@ class Assistant(private val c: Context) {
         val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
         val projection = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
         val matches = mutableListOf<Pair<String, String>>()
-        c.contentResolver.query(uri, projection, null, null, "\${Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC")?.use { cursor ->
+        c.contentResolver.query(uri, projection, null, null, "${Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC")?.use { cursor ->
             val nameIndex = cursor.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
             val numberIndex = cursor.getColumnIndexOrThrow(Phone.NUMBER)
             while (cursor.moveToNext()) {
@@ -153,8 +153,8 @@ class Assistant(private val c: Context) {
         }
         return when (matches.size) {
             0 -> "در مخاطبین گوشی، «$queryName» را پیدا نکردم"
-            1 -> "\${matches[0].first}: \${matches[0].second}"
-            else -> "چند مخاطب با این نام پیدا کردم: " + matches.take(5).joinToString("؛ ") { "\${it.first}: \${it.second}" }
+            1 -> "${matches[0].first}: ${matches[0].second}"
+            else -> "چند مخاطب با این نام پیدا کردم: " + matches.take(5).joinToString("؛ ") { "${it.first}: ${it.second}" }
         }
     }
 
