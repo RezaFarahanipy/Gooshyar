@@ -57,3 +57,10 @@ fun clockTime(text: String): Pair<Int, Int>? {
 /** 3600 -> "1 ساعت" */
 fun sayDuration(seconds: Int) = listOf(seconds / 3600 to "ساعت", seconds % 3600 / 60 to "دقیقه", seconds % 60 to "ثانیه")
     .filter { it.first > 0 }.joinToString(" و ") { "${it.first} ${it.second}" }
+
+/** Removes scheduling words from a title after the model has already extracted the task. */
+fun taskTitle(t: String): String = " $t "
+    .replace(Regex("ساعت \\S+( و (نیم|ربع|\\S+ دقیقه))?( (صبح|شب|عصر|ظهر|بعد از ظهر))?"), " ")
+    .replace(Regex("(نیم|ربع|\\S+) (دقیقه|ساعت) (دیگه|بعد)"), " ")
+    .replace(Regex(" (به من|بهم|برام|واسم|یادم بنداز|یادم بیار|یادآوری کن|یادآوری|کار جدید|به کارهام اضافه کن|به کارها اضافه کن|پس فردا|فردا|امروز|هر روز|هر هفته|که|لطفا)(?= )"), " ")
+    .replace(Regex("\\s+"), " ").trim()
