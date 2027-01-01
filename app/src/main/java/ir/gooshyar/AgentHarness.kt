@@ -33,7 +33,7 @@ object AgentHarness {
                             require(agent in allowedAgents && action.isNotBlank())
                             val parameters = item.optJSONObject("parameters") ?: JSONObject()
                             if (parameters.length() == 0) copyParameters(item, parameters)
-                            AgentCall(agent, action, parameters)
+                            AgentCall(agent, action, parameters).also { require(isValidCall(it)) }
                         }
                         AgentPlan("action_plan", response, actions)
                     } else {
@@ -42,7 +42,9 @@ object AgentHarness {
                         require(agent in allowedAgents && action.isNotBlank())
                         val parameters = root.optJSONObject("parameters") ?: JSONObject()
                         if (parameters.length() == 0) copyParameters(root, parameters)
-                        AgentPlan("action_plan", response, listOf(AgentCall(agent, action, parameters)))
+                        val call = AgentCall(agent, action, parameters)
+                        require(isValidCall(call))
+                        AgentPlan("action_plan", response, listOf(call))
                     }
                 }
                 in allowedAgents -> {
@@ -50,7 +52,9 @@ object AgentHarness {
                     require(action.isNotBlank())
                     val parameters = root.optJSONObject("parameters") ?: JSONObject()
                     if (parameters.length() == 0) copyParameters(root, parameters)
-                    AgentPlan("action_plan", response, listOf(AgentCall(type, action, parameters)))
+                    val call = AgentCall(type, action, parameters)
+                    require(isValidCall(call))
+                    AgentPlan("action_plan", response, listOf(call))
                 }
                 else -> null
             }
@@ -104,5 +108,49 @@ object AgentHarness {
             if (key !in excluded) target.put(key, source.get(key))
         }
     }
+
+    private fun isValidCall(call: AgentCall): Boolean {
+        val p = call.parameters
+        fun has(vararg keys: String) = keys.any { p.has(it) && p.optString(it).isNotBlank() }
+        val allowed = when (call.agent) {
+            "conversation" -> setOf("say", "speak", "answer")
+            "alarm" -> setOf("create", "set", "timer")
+            "reminder" -> setOf("create", "add")
+            "weather" -> setOf("forecast", "get", "report")
+            "price" -> setOf("get_price", "get", "lookup")
+            "search" -> setOf("web_summary", "search", "lookup")
+            "music" -> setOf("play", "play_local", "search_web")
+            "device" -> setOf("execute", "set", "toggle")
+            "contacts" -> setOf("call", "call_last", "find", "lookup", "get_number")
+            "messaging" -> setOf("send_sms", "send_telegram", "send_whatsapp", "send_rubika", "send_bale", "read_sms")
+            "navigation" -> setOf("route", "navigate")
+            "notes" -> setOf("create", "add", "save", "list", "read")
+            else -> emptySet()
+        }
+        if (call.action !in allowed) return false
+        val required = when (call.agent to call.action) {
+            "conversation" to "say", "conversation" to "speak", "conversation" to "answer" -> has("text", "response")
+            "alarm" to "create", "alarm" to "set" -> has("time")
+            "alarm" to "timer" -> has("duration")
+            "reminder" to "create", "reminder" to "add" -> has("title")
+            "search" to "web_summary", "search" to "search", "search" to "lookup" -> has("query")
+            "music" to "play", "music" to "play_local", "music" to "search_web" -> has("query", "title")
+            "device" to "execute", "device" to "set", "device" to "toggle" -> has("target", "command")
+            "contacts" to "call", "contacts" to "find", "contacts" to "lookup", "contacts" to "get_number" -> has("name")
+            "messaging" to "send_sms", "messaging" to "send_telegram", "messaging" to "send_whatsapp",
+            "messaging" to "send_rubika", "messaging" to "send_bale" -> has("name") && has("message")
+            "navigation" to "route", "navigation" to "navigate" -> has("destination")
+            "notes" to "create", "notes" to "add", "notes" to "save" -> has("text", "content")
+            else -> true
+        }
+        if (!required) return false
+        val keys = p.keys()
+        while (keys.hasNext()) {
+            val value = p.opt(keys.next())
+            if (value is String && value.length > 4000) return false
+        }
+        return true
+    }
+
 
 }
