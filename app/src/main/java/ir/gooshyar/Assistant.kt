@@ -253,7 +253,7 @@ class Assistant(private val c: Context) {
             "camera" == target || "دوربین" in target ->
                 open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "دوربین باز شد")
             "vibrate" == target || "ویبره" in target || "لرزش" in target -> {
-                audio().ringerMode = if (on) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
+                c.getSystemService(AudioManager::class.java).ringerMode = if (on) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
                 if (on) "گوشی روی ویبره رفت" else "حالت ویبره خاموش شد"
             }
             "location" == target || "مکان" in target || "gps" in target ->
