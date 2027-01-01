@@ -9,7 +9,7 @@ import android.net.Uri
 import android.provider.Settings
 import java.util.Date
 
-/* Phone controls and world time. They need no model, so they always behave the same way. */
+/* Low-level device helpers. They are called by the typed device agent, never as a parallel command router. */
 
 private val zones = mapOf("لندن" to "Europe/London", "پاریس" to "Europe/Paris", "برلین" to "Europe/Berlin",
     "مسکو" to "Europe/Moscow", "استانبول" to "Europe/Istanbul", "دبی" to "Asia/Dubai", "مسقط" to "Asia/Muscat",
