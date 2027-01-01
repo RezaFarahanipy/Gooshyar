@@ -248,11 +248,49 @@ class Assistant(private val c: Context) {
                 "قبلی" in target -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "آهنگ قبلی")
                 else -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "پخش را اجرا کردم")
             }
+            target == "open_app" || "برنامه" in target || "اپلیکیشن" in target ->
+                openInstalledApp(parameters.optString("app", parameters.optString("name")))
+            "camera" == target || "دوربین" in target ->
+                open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "دوربین باز شد")
+            "vibrate" == target || "ویبره" in target || "لرزش" in target -> {
+                audio().ringerMode = if (on) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
+                if (on) "گوشی روی ویبره رفت" else "حالت ویبره خاموش شد"
+            }
+            "location" == target || "مکان" in target || "gps" in target ->
+                open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "تنظیمات موقعیت مکانی باز شد")
+            "nfc" == target ->
+                open(Intent(Settings.ACTION_NFC_SETTINGS), "تنظیمات NFC باز شد")
+            "do_not_disturb" == target || "مزاحم نشو" in target ->
+                open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), "تنظیمات مزاحم نشو باز شد")
+            "screenshot" == target || "اسکرین شات" in target ->
+                "برای عکس از صفحه، دکمه پاور و کم‌کردن صدا را هم‌زمان فشار بده؛ اندروید گرفتن مستقیم اسکرین‌شات را به این برنامه نمی‌دهد"
             "تنظیمات" in target || "settings" in target -> open(Intent(Settings.ACTION_SETTINGS), "تنظیمات گوشی باز شد")
             "صفحه اصلی" in target || "home" in target -> open(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "به صفحه اصلی برگشتم")
             else -> "این کنترل گوشی را نمی‌شناسم: $targetRaw"
         }
+    }
+
+    private fun openInstalledApp(rawName: String): String {
+        val name = rawName.trim()
+        if (name.isBlank()) return "نام برنامه مشخص نیست"
+        val aliases = mapOf(
+            "تلگرام" to "telegram", "تلگرام ایکس" to "challegram", "واتساپ" to "whatsapp",
+            "واتس اپ" to "whatsapp", "روبیکا" to "resaneh1", "بله" to "ir.nasim",
+            "نشان" to "neshan", "بلد" to "balad", "اینستاگرام" to "instagram",
+            "یوتیوب" to "youtube", "کروم" to "chrome", "تنظیمات" to "settings",
+            "گالری" to "gallery", "ماشین حساب" to "calculator", "تقویم" to "calendar"
+        )
+        val key = aliases[name] ?: name
+        val pm = c.packageManager
+        val activity = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .firstOrNull {
+                normalize(it.loadLabel(pm).toString()).contains(normalize(name)) ||
+                    it.activityInfo.packageName.contains(key, true) ||
+                    (key == "telegram" && it.activityInfo.packageName.contains("challegram"))
+            } ?: return "برنامه «$name» روی گوشی پیدا نشد"
+        val launch = pm.getLaunchIntentForPackage(activity.activityInfo.packageName) ?: return "نتوانستم برنامه را باز کنم"
+        return open(launch, "برنامه $name باز شد")
     }
 
     private fun torch(on: Boolean): String {
