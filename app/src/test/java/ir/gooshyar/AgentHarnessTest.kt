@@ -72,4 +72,22 @@ class AgentHarnessTest {
         assertNotNull(plan)
         assertEquals(listOf("conversation", "music"), plan!!.actions.map { it.agent })
     }
+
+    @Test fun rejectsUnsupportedActionAndMissingRequiredFields() {
+        assertNull(AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"alarm","action":"create","parameters":{}}]}"""))
+        assertNull(AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"contacts","action":"teleport","parameters":{}}]}"""))
+        assertNull(AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"messaging","action":"send_sms","parameters":{"name":"حمید"}}]}"""))
+    }
+
+    @Test fun acceptsDeviceCommandAndRejectsEmptyDeviceTarget() {
+        val valid = AgentHarness.parse("""{"type":"device","action":"execute","target":"wifi","state":"on"}""")
+        assertNotNull(valid)
+        assertNull(AgentHarness.parse("""{"type":"device","action":"execute","parameters":{"state":"on"}}"""))
+    }
+
+    @Test fun validatesRequiredReminderAndSearchParameters() {
+        assertNull(AgentHarness.parse("""{"type":"reminder","action":"create","parameters":{"date":"tomorrow","time":"09:00"}}"""))
+        assertNotNull(AgentHarness.parse("""{"type":"search","action":"web_summary","parameters":{"query":"تفاوت هوش مصنوعی و یادگیری ماشین"}}"""))
+    }
+
 }
