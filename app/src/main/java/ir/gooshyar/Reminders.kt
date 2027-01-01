@@ -38,10 +38,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val task = list.firstOrNull { it.getInt("id") == intent.getIntExtra("id", -1) && !it.optBoolean("done") } ?: return
         val manager = c.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("remind", "یادآوری", NotificationManager.IMPORTANCE_HIGH))
-        manager.notify(task.getInt("id"), Notification.Builder(c, "remind").setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(if (task.optString("kind") == "alarm") "بیدارباش گوشیار" else "یادآوری گوشیار").setContentText(task.getString("title")).setAutoCancel(true)
+        val isAlarm = task.optString("kind") == "alarm"
+        val notification = Notification.Builder(c, "remind").setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(if (isAlarm) "بیدارباش گوشیار" else "یادآوری گوشیار")
+            .setContentText(task.getString("title")).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .build())
+        if (isAlarm) notification.setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
+        manager.notify(task.getInt("id"), notification.build())
         val repeat = task.optLong("repeat")
         if (repeat > 0) {
             task.put("due", task.getLong("due") + repeat)
