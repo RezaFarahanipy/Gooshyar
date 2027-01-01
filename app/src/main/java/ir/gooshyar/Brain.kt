@@ -7,7 +7,7 @@ import com.google.ai.edge.litertlm.*
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Optional local model (a .litertlm file) for sentences the rules do not understand. */
+/** Local language model: every user utterance is interpreted here before an agent is selected. */
 class Brain(private val context: Context) {
     private val file = File(context.filesDir, "model.litertlm")
     private val worker = Executors.newSingleThreadExecutor()
