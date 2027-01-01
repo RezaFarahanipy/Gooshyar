@@ -6,15 +6,16 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class AgentHarnessTest {
-    @Test fun parsesOrderedMultiAgentPlan() {
+    @Test fun parsesOrderedTypedMultiAgentPlanWithoutTextConversion() {
         val plan = AgentHarness.parse("""{"type":"action_plan","actions":[
-            {"agent":"alarm","action":"create","parameters":{"time":"07:30"}},
+            {"agent":"alarm","action":"create","parameters":{"time":"07:30","date":"tomorrow"}},
             {"agent":"price","action":"get_price","parameters":{"asset":"gold"}}
         ]}""")
         assertNotNull(plan)
         assertEquals(listOf("alarm", "price"), plan!!.actions.map { it.agent })
-        assertEquals("آلارم ساعت 07:30", AgentHarness.toLegacyCommand(plan.actions[0]))
-        assertEquals("قیمت طلا", AgentHarness.toLegacyCommand(plan.actions[1]))
+        assertEquals("07:30", plan.actions[0].parameters.getString("time"))
+        assertEquals("tomorrow", plan.actions[0].parameters.getString("date"))
+        assertEquals("gold", plan.actions[1].parameters.getString("asset"))
     }
 
     @Test fun rejectsUnknownAgents() {
@@ -22,31 +23,31 @@ class AgentHarnessTest {
     }
 
     @Test fun distinguishesChatAndClarification() {
-        assertEquals("chat", AgentHarness.parse("""{"type":"chat","response":"سلام"}""")?.type)
-        assertEquals("clarify", AgentHarness.parse("""{"type":"clarify","response":"چه ساعتی؟"}""")?.type)
+        assertEquals("chat", AgentHarness.parse("""{"type":"chat","response":"سلام"}"" )?.type)
+        assertEquals("clarify", AgentHarness.parse("""{"type":"clarify","response":"چه ساعتی؟"}"" )?.type)
     }
 
-
-    @Test fun parsesLegacyFlatContactCommand() {
-        val plan = AgentHarness.parse("""{"type":"contacts","action":"call","name":"مامان"}""")
+    @Test fun parsesContactLookupAsTypedAction() {
+        val plan = AgentHarness.parse("""{"type":"contacts","action":"find","name":"حمید"}""")
         assertNotNull(plan)
-        assertEquals("action_plan", plan!!.type)
-        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan.actions.single()))
+        assertEquals("contacts", plan!!.actions.single().agent)
+        assertEquals("find", plan.actions.single().action)
+        assertEquals("حمید", plan.actions.single().parameters.getString("name"))
     }
 
-    @Test fun parsesLegacyFlatSearchCommand() {
-        val plan = AgentHarness.parse("""{"type":"search","action":"web_summary","query":"علت سردرد چیست"}""")
+    @Test fun parsesCallLastWithoutInventingContactName() {
+        val plan = AgentHarness.parse("""{"type":"contacts","action":"call_last","parameters":{}}""")
         assertNotNull(plan)
-        assertEquals("جستجو کن علت سردرد چیست", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+        assertEquals("call_last", plan!!.actions.single().action)
+        assertEquals(0, plan.actions.single().parameters.length())
     }
-
 
     @Test fun parsesMarkdownAndTrailingCommaJson() {
         val plan = AgentHarness.parse("""```json
             {"type":"contacts","action":"call","name":"مامان",}
             ```""")
         assertNotNull(plan)
-        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+        assertEquals("مامان", plan!!.actions.single().parameters.getString("name"))
     }
 
     @Test fun acceptsAlternateChatSchemaAndExtractsAnswer() {
@@ -55,16 +56,20 @@ class AgentHarnessTest {
         assertEquals("کمبود آهن می‌تواند باعث کم‌خونی شود.", AgentHarness.extractText(raw))
     }
 
-    @Test fun acceptsActionPlanItemsWithTypeAndOperationAliases() {
-        val plan = AgentHarness.parse("""{"type":"plan","actions":[{"type":"contacts","operation":"call","name":"مامان"}]}""")
+    @Test fun preservesDeviceTargetAndStateAsStructuredParameters() {
+        val plan = AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"device","action":"execute","parameters":{"target":"wifi","state":"on"}}]}""")
         assertNotNull(plan)
-        assertEquals("به مامان زنگ بزن", AgentHarness.toLegacyCommand(plan!!.actions.single()))
+        val p = plan!!.actions.single().parameters
+        assertEquals("wifi", p.getString("target"))
+        assertEquals("on", p.getString("state"))
     }
 
-    @Test fun adaptsRelativeReminderAndTimer() {
-        val reminder = AgentCall("reminder", "create", org.json.JSONObject("""{"date":"tomorrow","time":"08:15","title":"خرید"}"""))
-        assertEquals("یادم بنداز فردا ساعت 08:15 خرید", AgentHarness.toLegacyCommand(reminder))
-        val timer = AgentCall("alarm", "timer", org.json.JSONObject("""{"duration":"10 minutes"}"""))
-        assertEquals("تایمر 10 دقیقه", AgentHarness.toLegacyCommand(timer))
+    @Test fun parsesCombinedSpeechAndActionInOrder() {
+        val plan = AgentHarness.parse("""{"type":"action_plan","actions":[
+          {"agent":"conversation","action":"say","parameters":{"text":"امیدوارم روز خوبی داشته باشی"}},
+          {"agent":"music","action":"play_local","parameters":{"query":"آهنگ آرام"}}
+        ]}""")
+        assertNotNull(plan)
+        assertEquals(listOf("conversation", "music"), plan!!.actions.map { it.agent })
     }
 }
