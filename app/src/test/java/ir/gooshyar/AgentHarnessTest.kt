@@ -123,4 +123,11 @@ class AgentHarnessTest {
     @Test fun rejectsUnsupportedActionForKnownAgent() {
         assertNull(AgentHarness.parse("""{"type":"action_plan","actions":[{"agent":"device","action":"format_phone","parameters":{}}]}"""))
     }
+
+    @Test fun requiresParametersForSpecificDeviceAndTaskActions() {
+        assertNull(AgentHarness.parse("""{"type":"device","action":"execute","target":"open_app","state":"on"}"""))
+        assertNull(AgentHarness.parse("""{"type":"device","action":"execute","parameters":{"target":"world_time"}}"""))
+        assertNull(AgentHarness.parse("""{"type":"tasks","action":"reschedule","parameters":{"title":"پیگیری سفارش"}}"""))
+    }
+
 }
