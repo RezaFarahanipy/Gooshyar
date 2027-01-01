@@ -115,7 +115,7 @@ class Assistant(private val c: Context) {
     private fun bluetooth(on: Boolean): String {
         val adapter = c.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
             ?: return "این گوشی بلوتوث ندارد"
-        if (on && Build.VERSION.SDK_INT >= 31) need(android.Manifest.permission.BLUETOOTH_CONNECT)
+        if (Build.VERSION.SDK_INT >= 31) need(android.Manifest.permission.BLUETOOTH_CONNECT)
         if (adapter.isEnabled == on) return if (on) "بلوتوث روشن است" else "بلوتوث خاموش است"
         // Android only lets an app ask to switch it on; switching off is left to the user.
         return if (on) open(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "برای روشن شدن، اجازه را تایید کن")
