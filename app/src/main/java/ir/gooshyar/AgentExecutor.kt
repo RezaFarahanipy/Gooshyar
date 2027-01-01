@@ -179,6 +179,7 @@ class AgentExecutor(
                     val all = Tasks.all(context)
                     val task = all.firstOrNull { !it.optBoolean("done") && normalize(it.optString("title")).contains(normalize(query)) }
                         ?: return "چنین کاری در فهرست نیست"
+                    if (Build.VERSION.SDK_INT >= 33) assistant.need(Manifest.permission.POST_NOTIFICATIONS)
                     val due = scheduledTime(s("date", "tomorrow"), s("time"))
                     task.put("due", due)
                     Tasks.save(context, all); Tasks.schedule(context, task)
