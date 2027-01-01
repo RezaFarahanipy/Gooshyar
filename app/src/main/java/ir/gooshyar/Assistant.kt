@@ -122,19 +122,6 @@ class Assistant(private val c: Context) {
         else open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "خاموش کردن را اندروید به من اجازه نمی‌دهد. کلیدش را بزن")
     }
 
-    internal fun timer(t: String): String {
-        val seconds = durationSeconds(t) ?: return ask("چند دقیقه؟") { timer("تایمر $it") }
-        return open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "تایمر ${sayDuration(seconds)} گذاشتم")
-    }
-
-    internal fun alarm(t: String): String {
-        val (h, m) = clockTime(t) ?: return ask("چه ساعتی؟") { alarm("آلارم $it") }
-        return open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h)
-            .putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_SKIP_UI, true),
-            "آلارم ساعت $h و $m دقیقه را گذاشتم")
-    }
-
     /** Set when the last action stopped for a permission; [retry] runs it again. */
     var needed: Array<out String>? = null
     var retry: (() -> String)? = null
