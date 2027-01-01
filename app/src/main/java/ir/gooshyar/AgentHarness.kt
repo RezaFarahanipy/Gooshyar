@@ -144,8 +144,8 @@ object AgentHarness {
             "navigation" to "route", "navigation" to "navigate" -> has("destination")
             "notes" to "create", "notes" to "add", "notes" to "save" -> has("text", "content")
             "tasks" to "create", "tasks" to "add" -> has("title")
-            "tasks" to "complete", "tasks" to "done", "tasks" to "delete", "tasks" to "remove",
-            "tasks" to "reschedule", "tasks" to "move" -> has("title", "query")
+            "tasks" to "complete", "tasks" to "done", "tasks" to "delete", "tasks" to "remove" -> has("title", "query")
+            "tasks" to "reschedule", "tasks" to "move" -> has("title", "query") && has("date") && has("time")
             "memory" to "remember", "memory" to "save" -> has("text", "fact")
             "memory" to "forget", "memory" to "delete" -> has("query", "text")
             else -> true
