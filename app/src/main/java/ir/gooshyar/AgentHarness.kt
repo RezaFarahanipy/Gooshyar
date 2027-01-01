@@ -7,7 +7,7 @@ data class AgentCall(val agent: String, val action: String, val parameters: JSON
 data class AgentPlan(val type: String, val response: String, val actions: List<AgentCall>)
 
 object AgentHarness {
-    private val allowedAgents = setOf("conversation", "alarm", "reminder", "weather", "price", "search", "music", "device", "contacts", "messaging", "navigation", "notes")
+    private val allowedAgents = setOf("conversation", "alarm", "reminder", "weather", "price", "search", "music", "device", "contacts", "messaging", "navigation", "notes", "tasks", "memory")
 
     fun parse(raw: String): AgentPlan? {
         val json = extractJsonObject(raw) ?: return null
@@ -125,6 +125,8 @@ object AgentHarness {
             "messaging" -> setOf("send_sms", "send_telegram", "send_whatsapp", "send_rubika", "send_bale", "read_sms")
             "navigation" -> setOf("route", "navigate")
             "notes" -> setOf("create", "add", "save", "list", "read")
+            "tasks" -> setOf("create", "add", "list", "complete", "done", "delete", "remove", "reschedule", "move", "report")
+            "memory" -> setOf("remember", "save", "recall", "list", "forget", "delete")
             else -> emptySet()
         }
         if (call.action !in allowed) return false
@@ -141,6 +143,11 @@ object AgentHarness {
             "messaging" to "send_rubika", "messaging" to "send_bale" -> has("name") && has("message")
             "navigation" to "route", "navigation" to "navigate" -> has("destination")
             "notes" to "create", "notes" to "add", "notes" to "save" -> has("text", "content")
+            "tasks" to "create", "tasks" to "add" -> has("title")
+            "tasks" to "complete", "tasks" to "done", "tasks" to "delete", "tasks" to "remove",
+            "tasks" to "reschedule", "tasks" to "move" -> has("title", "query")
+            "memory" to "remember", "memory" to "save" -> has("text", "fact")
+            "memory" to "forget", "memory" to "delete" -> has("query", "text")
             else -> true
         }
         if (!required) return false
